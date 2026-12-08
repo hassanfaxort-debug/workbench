@@ -20,10 +20,11 @@ import { PluginApiStore } from "@/store/plugin/pluginApiStore";
 import { ToastPlugin } from "@/store/module/Toast/Toast";
 import { Note } from "@shared/lib/types";
 import { BlinkoCard } from "../BlinkoCard";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ShowCommentDialog } from "../BlinkoCard/commentButton";
 import { useMediaQuery } from "usehooks-ts";
 import { FocusEditorFixMobile } from "@/components/Common/Editor/editorUtils";
+import { openNoteInObsidian } from "@/workbench/obsidianClient";
 
 
 export const ShowEditTimeModel = (showExpired: boolean = false) => {
@@ -350,6 +351,14 @@ const handleComment = () => {
   }
 }
 
+const ObsidianOpenItem = observer(() => {
+  const { t } = useTranslation();
+  return <div className="flex items-start gap-2">
+    <Icon icon="hugeicons:file-link" width="20" height="20" />
+    <div>{t('open-in-obsidian')}</div>
+  </div>
+})
+
 export const EditItem = observer(() => {
   const { t } = useTranslation();
   return <div className="flex items-start gap-2">
@@ -474,6 +483,7 @@ export const EditTimeItem = observer(() => {
 export const BlinkoRightClickMenu = observer(() => {
   const [isDetailPage, setIsDetailPage] = useState(false)
   const location = useLocation()
+  const navigate = useNavigate()
   
   const blinko = RootStore.Get(BlinkoStore)
   const pluginApi = RootStore.Get(PluginApiStore)
@@ -519,6 +529,12 @@ export const BlinkoRightClickMenu = observer(() => {
       <ContextMenuItem onClick={handlePublic}>
       <PublicItem />
     </ContextMenuItem>
+    ) : <></>}
+
+    {!blinko.curSelectedNote?.isRecycle && blinko.curSelectedNote?.id ? (
+      <ContextMenuItem onClick={() => void openNoteInObsidian(blinko.curSelectedNote!.id!, () => navigate('/settings?tab=obsidian'))}>
+        <ObsidianOpenItem />
+      </ContextMenuItem>
     ) : <></>}
 
     {!isPc ? (
@@ -567,6 +583,7 @@ export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () 
   const blinko = RootStore.Get(BlinkoStore)
   const pluginApi = RootStore.Get(PluginApiStore)
   const location = useLocation()
+  const navigate = useNavigate()
   const isPc = useMediaQuery('(min-width: 768px)')
 
   useEffect(() => {
@@ -603,6 +620,15 @@ export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () 
       {!blinko.curSelectedNote?.isRecycle ? (
         <DropdownItem key="ShareItem" onPress={handlePublic}> 
           <PublicItem />  
+        </DropdownItem>
+      ) : <></>}
+
+      {!blinko.curSelectedNote?.isRecycle && blinko.curSelectedNote?.id ? (
+        <DropdownItem
+          key="ObsidianOpenItem"
+          onPress={() => void openNoteInObsidian(blinko.curSelectedNote!.id!, () => navigate('/settings?tab=obsidian'))}
+        >
+          <ObsidianOpenItem />
         </DropdownItem>
       ) : <></>}
 

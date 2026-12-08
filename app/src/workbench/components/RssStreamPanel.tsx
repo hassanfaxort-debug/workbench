@@ -24,6 +24,8 @@ import { showTipsDialog } from '@/components/Common/TipsDialog';
 import { DialogStandaloneStore } from '@/store/module/DialogStandalone';
 import dayjs from '@/lib/dayjs';
 import { SiteFavicon } from './SiteFavicon';
+import { openNoteInObsidian } from '../obsidianClient';
+import { useNavigate } from 'react-router-dom';
 
 type RssFilter = 'unread' | 'all' | 'starred' | 'saved';
 
@@ -67,6 +69,7 @@ export interface RssStreamPanelProps {
 export const RssStreamPanel: React.FC<RssStreamPanelProps> = ({
   fullPage = false,
 }) => {
+  const navigate = useNavigate();
   const [feeds, setFeeds] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
   const [filter, setFilter] = useState<RssFilter>('unread');
@@ -81,6 +84,7 @@ export const RssStreamPanel: React.FC<RssStreamPanelProps> = ({
   const [distillingWeb, setDistillingWeb] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
   const [lastWebResult, setLastWebResult] = useState<{
+    noteId?: number;
     title: string;
     useAi: boolean;
     distilled?: any;
@@ -317,7 +321,7 @@ export const RssStreamPanel: React.FC<RssStreamPanelProps> = ({
     try {
       const res = await api.workbench.rss.distillWebUrl.mutate({ url: raw, useAi });
       setWebUrl('');
-      setLastWebResult({ title: res.title, useAi, distilled: res.distilled });
+      setLastWebResult({ noteId: res.noteId, title: res.title, useAi, distilled: res.distilled });
       RootStore.Get(BlinkoStore).updateTicker++;
       RootStore.Get(ToastPlugin).success(
         !useAi
@@ -491,13 +495,26 @@ export const RssStreamPanel: React.FC<RssStreamPanelProps> = ({
                   : `✨ 已完成 AI 提纯并入库：${lastWebResult.title}`
                 : `📎 已剪藏入知识库：${lastWebResult.title}`}
             </span>
-            <button
-              type="button"
-              onClick={() => setLastWebResult(null)}
-              className="text-default-400 hover:text-foreground text-[11px] cursor-pointer"
-            >
-              关闭
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {lastWebResult.noteId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openNoteInObsidian(lastWebResult.noteId!, () => navigate('/settings?tab=obsidian'))
+                  }
+                  className="text-secondary hover:underline text-[11px] font-medium cursor-pointer"
+                >
+                  在 Obsidian 打开
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLastWebResult(null)}
+                className="text-default-400 hover:text-foreground text-[11px] cursor-pointer"
+              >
+                关闭
+              </button>
+            </div>
           </div>
           {lastWebResult.distilled?.summary && (
             <p className="text-default-700 leading-relaxed">{lastWebResult.distilled.summary}</p>
@@ -677,6 +694,23 @@ export const RssStreamPanel: React.FC<RssStreamPanelProps> = ({
                     >
                       纯收藏
                     </Button>
+                  )}
+
+                  {item.savedNoteId && (
+                    <Tooltip content="同步并在 Obsidian 中打开">
+                      <Button
+                        size="sm"
+                        variant="light"
+                        color="primary"
+                        className="h-7 px-2 text-xs"
+                        onPress={() =>
+                          void openNoteInObsidian(item.savedNoteId, () => navigate('/settings?tab=obsidian'))
+                        }
+                        startContent={<Icon icon="hugeicons:file-link" width={13} height={13} />}
+                      >
+                        Obsidian
+                      </Button>
+                    </Tooltip>
                   )}
                 </div>
 

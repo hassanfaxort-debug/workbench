@@ -466,14 +466,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             return
         }
         if let url = navigationAction.request.url,
-           let scheme = url.scheme?.lowercased(),
-           (scheme == "http" || scheme == "https"),
-           let appHost = appURL?.host, let appPort = appURL?.port,
-           (url.host != appHost || url.port != appPort) {
-            if navigationAction.navigationType == .linkActivated {
+           let scheme = url.scheme?.lowercased() {
+            if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" {
                 NSWorkspace.shared.open(url)
                 decisionHandler(.cancel, preferences)
                 return
+            }
+            if (scheme == "http" || scheme == "https"),
+               let appHost = appURL?.host, let appPort = appURL?.port,
+               (url.host != appHost || url.port != appPort) {
+                if navigationAction.navigationType == .linkActivated {
+                    NSWorkspace.shared.open(url)
+                    decisionHandler(.cancel, preferences)
+                    return
+                }
             }
         }
         decisionHandler(.allow, preferences)

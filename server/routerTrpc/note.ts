@@ -16,6 +16,7 @@ import { Context } from '../context';
 import { cache } from '@shared/lib/cache';
 import { AiModelFactory } from '@server/aiServer/aiModelFactory';
 import { authProcedure, demoAuthMiddleware, publicProcedure, router } from '@server/middleware';
+import { scheduleNoteDeleteInObsidian, scheduleNoteSyncToObsidian } from '../workbench/obsidianService';
 
 const extractHashtags = (input: string): string[] => {
   const withoutCodeBlocks = input.replace(/```[\s\S]*?```/g, '');
@@ -1021,6 +1022,11 @@ export const noteRouter = router({
         });
         if (content == null) {
           SendWebhook({ ...note, attachments }, isRecycle ? 'delete' : 'update', ctx);
+          if (note.isRecycle) {
+            scheduleNoteDeleteInObsidian([note.id], note.accountId);
+          } else {
+            scheduleNoteSyncToObsidian(note.id, note.accountId);
+          }
           return note;
         }
         const oldTagsInThisNote = await prisma.tagsToNote.findMany({ where: { noteId: note.id }, include: { tag: true } });
@@ -1110,6 +1116,11 @@ export const noteRouter = router({
         }
 
         SendWebhook({ ...note, attachments }, isRecycle ? 'delete' : 'update', ctx);
+        if (note.isRecycle) {
+          scheduleNoteDeleteInObsidian([note.id], note.accountId);
+        } else {
+          scheduleNoteSyncToObsidian(note.id, note.accountId);
+        }
         return note;
       } else {
         try {
@@ -1208,6 +1219,7 @@ export const noteRouter = router({
           }
 
           SendWebhook({ ...note, attachments }, 'create', ctx);
+          scheduleNoteSyncToObsidian(note.id, note.accountId);
 
           return note;
         } catch (error) {
@@ -1292,7 +1304,15 @@ export const noteRouter = router({
         ...(isArchived !== null && { isArchived }),
         ...(isRecycle !== null && { isRecycle }),
       };
-      return await prisma.notes.updateMany({ where: { id: { in: ids }, accountId: Number(ctx.id) }, data: update });
+      const res = await prisma.notes.updateMany({ where: { id: { in: ids }, accountId: Number(ctx.id) }, data: update });
+      if (isRecycle === true) {
+        scheduleNoteDeleteInObsidian(ids, Number(ctx.id));
+      } else {
+        for (const nid of ids) {
+          scheduleNoteSyncToObsidian(nid, Number(ctx.id));
+        }
+      }
+      return res;
     }),
   trashMany: authProcedure
     .meta({ openapi: { method: 'POST', path: '/v1/note/batch-trash', summary: 'Batch trash note', protect: true, tags: ['Note'] } })
@@ -1301,7 +1321,9 @@ export const noteRouter = router({
     .mutation(async function ({ input, ctx }) {
       const { ids } = input;
       SendWebhook({ ids }, 'delete', ctx);
-      return await prisma.notes.updateMany({ where: { id: { in: ids }, accountId: Number(ctx.id) }, data: { isRecycle: true } });
+      const res = await prisma.notes.updateMany({ where: { id: { in: ids }, accountId: Number(ctx.id) }, data: { isRecycle: true } });
+      scheduleNoteDeleteInObsidian(ids, Number(ctx.id));
+      return res;
     }),
   deleteMany: authProcedure
     .use(demoAuthMiddleware)
@@ -1327,7 +1349,9 @@ export const noteRouter = router({
         throw new Error('Some notes cannot be deleted as you are not the owner');
       }
 
-      return await deleteNotes(allowedNoteIds, ctx);
+      const res = await deleteNotes(allowedNoteIds, ctx);
+      scheduleNoteDeleteInObsidian(allowedNoteIds, Number(ctx.id));
+      return res;
     }),
   addReference: authProcedure
     .meta({ openapi: { method: 'POST', path: '/v1/note/add-reference', summary: 'Add note reference', protect: true, tags: ['Note'] } })

@@ -8,6 +8,7 @@ import { workbenchPrefsRouter } from './prefsRouter';
 import { workbenchBillRouter } from './billRouter';
 import { workbenchBillShareRouter } from './billShareRouter';
 import { workbenchCryptoRouter } from './cryptoRouter';
+import { workbenchObsidianRouter } from './obsidianRouter';
 
 export const workbenchRouter = router({
   todo: workbenchTodoRouter,
@@ -19,4 +20,5 @@ export const workbenchRouter = router({
   bills: workbenchBillRouter,
   billShare: workbenchBillShareRouter,
   crypto: workbenchCryptoRouter,
+  obsidian: workbenchObsidianRouter,
 });

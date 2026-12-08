@@ -846,5 +846,7 @@
   "password-vault": "Vault",
   "ai-assistant": "AI Assistant",
   "bills": "Bills",
-  "crypto-tracker": "Crypto Tracker"
+  "crypto-tracker": "Crypto Tracker",
+  "obsidian-sync": "Obsidian Sync",
+  "open-in-obsidian": "Open in Obsidian"
 }

@@ -14,10 +14,12 @@ import { ExportSetting } from '@/components/BlinkoSettings/ExportSetting';
 import { MusicSetting } from '@/components/BlinkoSettings/MusicSetting';
 import { SSOSetting } from '@/components/BlinkoSettings/SSOSetting';
 import { HttpProxySetting } from '@/components/BlinkoSettings/HttpProxySetting';
+import { ObsidianSetting } from '@/workbench/components/ObsidianSetting';
 import { useTranslation } from 'react-i18next';
 import { JSX } from 'react';
 import { ScrollableTabs, TabItem } from '@/components/Common/ScrollableTabs';
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { PluginSetting } from '@/components/BlinkoSettings/PluginSetting';
 import { ImportAIDialog } from '@/components/BlinkoSettings/ImportAIDialog';
@@ -132,6 +134,14 @@ export const allSettings: SettingItem[] = [
     keywords: ['export', 'data', '导出', '数据导出'],
   },
   {
+    key: 'obsidian',
+    title: ('obsidian-sync'),
+    icon: 'hugeicons:file-link',
+    component: <ObsidianSetting />,
+    requireAdmin: false,
+    keywords: ['obsidian', 'sync', 'vault', 'markdown', '黑曜石', '联动', '同步'],
+  },
+  {
     key: 'plugin',
     title: ('plugin-settings'),
     icon: 'hugeicons:plug-socket',
@@ -152,8 +162,19 @@ const Page = observer(() => {
   const user = RootStore.Get(UserStore);
   const blinkoStore = RootStore.Get(BlinkoStore);
   const { t } = useTranslation();
-  const [selected, setSelected] = useState<string>('basic');
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [selected, setSelected] = useState<string>(
+    initialTab && allSettings.some((s) => s.key === initialTab) ? initialTab : 'basic',
+  );
   const isMobile = useMediaQuery('(max-width: 768px)');
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && allSettings.some((s) => s.key === tab)) {
+      setSelected(tab);
+    }
+  }, [searchParams]);
 
   const getVisibleSettings = () => {
     let settings = allSettings.filter((setting) => !setting.requireAdmin || user.isSuperAdmin);
