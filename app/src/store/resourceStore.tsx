@@ -1,5 +1,5 @@
 import { Store } from "./standard/base";
-import { makeAutoObservable } from "mobx";
+import { makeAutoObservable, runInAction } from "mobx";
 import { useLocation, useSearchParams, useNavigate } from "react-router-dom";
 import { BlinkoStore } from "./blinkoStore";
 import { RootStore } from ".";
@@ -11,6 +11,8 @@ import { t } from "i18next";
 import { ToastPlugin } from "./module/Toast/Toast";
 import { DialogStore } from "./module/Dialog";
 import { Button, Input } from "@heroui/react";
+import axiosInstance from "@/lib/axios";
+import { getBlinkoEndpoint } from "@/lib/blinkoEndpoint";
 
 export class ResourceStore implements Store {
   sid = 'resourceStore';
@@ -19,6 +21,8 @@ export class ResourceStore implements Store {
   contextMenuResource: ResourceType | null = null;
   refreshTicker = 0
   clipboard: { type: 'cut' | 'copy', items: ResourceType[] } | null = null;
+  isUploading = false;
+  uploadStatusText = '';
 
   constructor() {
     makeAutoObservable(this);
@@ -252,5 +256,74 @@ export class ResourceStore implements Store {
     );
     this.refreshTicker++;
     this.clearSelection();
+  };
+
+  uploadFiles = async (files: File[], targetFolder?: string | null) => {
+    if (!files || files.length === 0 || this.isUploading) return;
+    const toast = RootStore.Get(ToastPlugin);
+    const cleanFolder = (targetFolder ?? this.currentFolder)?.trim() || '';
+
+    runInAction(() => {
+      this.isUploading = true;
+      this.uploadStatusText = `${t('uploading')} (0/${files.length})`;
+    });
+
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]!;
+        runInAction(() => {
+          this.uploadStatusText = `${t('uploading')} (${i + 1}/${files.length})`;
+        });
+        try {
+          const formData = new FormData();
+          if (cleanFolder) {
+            formData.append('folder', cleanFolder);
+          }
+          formData.append('file', file);
+
+          const { onUploadProgress } = toast
+            .setSizeThreshold(5)
+            .uploadProgress(file);
+
+          const endpoint = cleanFolder
+            ? getBlinkoEndpoint(`/api/file/upload?folder=${encodeURIComponent(cleanFolder)}`)
+            : getBlinkoEndpoint('/api/file/upload');
+
+          await axiosInstance.post(endpoint, formData, {
+            onUploadProgress,
+          });
+          successCount += 1;
+        } catch (err) {
+          console.error('Resource upload failed:', err);
+          failCount += 1;
+        }
+      }
+
+      if (successCount > 0) {
+        toast.success(
+          successCount === 1
+            ? t('upload-completed')
+            : `已成功上传 ${successCount} 个文件`,
+        );
+        runInAction(() => {
+          this.refreshTicker++;
+        });
+      }
+      if (failCount > 0) {
+        toast.error(
+          failCount === 1 && successCount === 0
+            ? t('upload-failed')
+            : `${failCount} 个文件上传失败`,
+        );
+      }
+    } finally {
+      runInAction(() => {
+        this.isUploading = false;
+        this.uploadStatusText = '';
+      });
+    }
   };
 }

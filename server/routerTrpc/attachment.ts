@@ -317,9 +317,16 @@ export const attachmentsRouter = router({
         const attachment = await tx.attachments.findFirst({
           where: {
             id,
-            note: {
-              accountId: Number(ctx.id)
-            }
+            OR: [
+              {
+                note: {
+                  accountId: Number(ctx.id)
+                }
+              },
+              {
+                accountId: Number(ctx.id)
+              }
+            ]
           }
         });
 
@@ -329,11 +336,16 @@ export const attachmentsRouter = router({
 
         try {
           await FileService.renameFile(attachment.path, input.newName);
+          const idx = attachment.path.lastIndexOf(attachment.name);
+          const nextPath =
+            idx >= 0
+              ? `${attachment.path.slice(0, idx)}${input.newName}${attachment.path.slice(idx + attachment.name.length)}`
+              : attachment.path.replace(attachment.name, input.newName);
           return await tx.attachments.update({
             where: { id: input.id },
             data: {
               name: input.newName,
-              path: attachment.path.replace(attachment.name, input.newName)
+              path: nextPath
             }
           });
         } catch (error) {
@@ -354,9 +366,16 @@ export const attachmentsRouter = router({
         const attachments = await tx.attachments.findMany({
           where: {
             id: { in: sourceIds },
-            note: {
-              accountId: Number(ctx.id)
-            }
+            OR: [
+              {
+                note: {
+                  accountId: Number(ctx.id)
+                }
+              },
+              {
+                accountId: Number(ctx.id)
+              }
+            ]
           }
         });
 
@@ -411,12 +430,26 @@ export const attachmentsRouter = router({
         if (isFolder && folderPath) {
           const attachments = await tx.attachments.findMany({
             where: {
-              note: {
-                accountId: Number(ctx.id)
-              },
-              perfixPath: {
-                startsWith: folderPath
-              }
+              AND: [
+                {
+                  OR: [
+                    {
+                      note: {
+                        accountId: Number(ctx.id)
+                      }
+                    },
+                    {
+                      accountId: Number(ctx.id)
+                    }
+                  ]
+                },
+                {
+                  OR: [
+                    { perfixPath: folderPath },
+                    { perfixPath: { startsWith: `${folderPath},` } }
+                  ]
+                }
+              ]
             }
           });
 
@@ -426,7 +459,11 @@ export const attachmentsRouter = router({
 
           try {
             for (const attachment of attachments) {
-              await FileService.deleteFile(attachment.path);
+              if (attachment.name === '.folder' || attachment.type === 'folder') {
+                await tx.attachments.delete({ where: { id: attachment.id } });
+              } else {
+                await FileService.deleteFile(attachment.path);
+              }
             }
             return { success: true, message: 'Folder and its contents deleted successfully' };
           } catch (error) {

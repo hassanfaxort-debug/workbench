@@ -1,20 +1,44 @@
 import dayjs from 'dayjs';
 import { Store } from './standard/base';
 import { StorageState } from './standard/StorageState';
-import { makeAutoObservable } from 'mobx';
+import { makeAutoObservable, runInAction } from 'mobx';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from 'usehooks-ts';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import {
+  DEFAULT_SIDEBAR_ORDER,
+  sanitizeWorkbenchPrefs,
+  toggleIdInList,
+} from '../../../shared/workbench/prefs';
 export class BaseStore implements Store {
   sid = 'BaseStore';
   constructor() {
     makeAutoObservable(this);
   }
+  sidebarOrder: string[] = [...DEFAULT_SIDEBAR_ORDER];
+  sidebarLabels: Record<string, string> = {};
+  lockedSidebarItems: string[] = [];
+  sidebarPrefsLoaded = false;
   routerList = [
     {
+      title: 'workbench-home',
+      href: '/workbench',
+      icon: 'solar:widget-5-linear',
+    },
+    {
+      title: 'bookmarks',
+      href: '/bookmarks',
+      icon: 'solar:bookmark-square-minimalistic-linear',
+    },
+    {
+      title: 'rss',
+      href: '/rss',
+      icon: 'solar:feed-linear',
+    },
+    {
       title: 'blinko',
-      href: '/',
+      href: '/?path=blinko',
       shallow: true,
       icon: 'basil:lightning-outline',
     },
@@ -29,6 +53,27 @@ export class BaseStore implements Store {
       shallow: true,
       href: '/?path=todo',
       icon: 'solar:bill-check-linear',
+    },
+    {
+      title: 'ai-assistant',
+      href: '/ai',
+      hiddenMobile: true,
+      icon: 'hugeicons:ai-magic',
+    },
+    {
+      title: 'password-vault',
+      href: '/vault',
+      icon: 'solar:shield-keyhole-linear',
+    },
+    {
+      title: 'bills',
+      href: '/bills',
+      icon: 'solar:wallet-money-linear',
+    },
+    {
+      title: 'crypto-tracker',
+      href: '/crypto',
+      icon: 'solar:chart-square-linear',
     },
     {
       title: 'analytics',
@@ -87,7 +132,7 @@ export class BaseStore implements Store {
     return false;
   }
 
-  locale = new StorageState({ key: 'language', default: 'en' });
+  locale = new StorageState({ key: 'language', default: 'zh' });
   locales = [
     { value: 'en', label: 'English' },
     { value: 'zh', label: '简体中文' },
@@ -148,7 +193,21 @@ export class BaseStore implements Store {
     }, [navigate]);
 
     useEffect(() => {
-      if (location.pathname == '/review') {
+      if (location.pathname == '/workbench') {
+        this.currentTitle = 'workbench-home';
+      } else if (location.pathname == '/bookmarks') {
+        this.currentTitle = 'bookmarks';
+      } else if (location.pathname == '/rss') {
+        this.currentTitle = 'rss';
+      } else if (location.pathname == '/vault') {
+        this.currentTitle = 'password-vault';
+      } else if (location.pathname == '/bills') {
+        this.currentTitle = 'bills';
+      } else if (location.pathname == '/crypto') {
+        this.currentTitle = 'crypto-tracker';
+      } else if (location.pathname == '/ai') {
+        this.currentTitle = 'ai-assistant';
+      } else if (location.pathname == '/review') {
         this.currentTitle = 'daily-review';
       } else if (location.pathname == '/detail') {
         this.currentTitle = 'detail';
@@ -247,5 +306,152 @@ export class BaseStore implements Store {
 
   collapseSidebar = () => {
     this.sidebarCollapsed.save(false);
+  };
+
+  get orderedRouterList() {
+    const orderMap = new Map(this.sidebarOrder.map((key, idx) => [key, idx]));
+    return [...this.routerList].sort((a, b) => {
+      const ia = orderMap.get(a.title);
+      const ib = orderMap.get(b.title);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      if (ia !== undefined) return -1;
+      if (ib !== undefined) return 1;
+      return 0;
+    });
+  }
+
+  get orderedVisibleSidebarList() {
+    return this.orderedRouterList.filter((i) => !i.hiddenSidebar);
+  }
+
+  get orderedMobileNavList() {
+    return this.orderedRouterList.filter((i) => !i.hiddenMobile);
+  }
+
+  getRouteLabel = (key: string, t: (k: string) => string): string => {
+    if (!key) return '';
+    const custom = this.sidebarLabels?.[key];
+    if (custom && custom.trim()) {
+      return custom.trim();
+    }
+    return t(key);
+  };
+
+  get hasCustomSidebarPrefs(): boolean {
+    const hasCustomLabels = Object.keys(this.sidebarLabels || {}).length > 0;
+    const defaultVisible = [...DEFAULT_SIDEBAR_ORDER];
+    const currentOrder = this.orderedVisibleSidebarList.map((i) => i.title);
+    const baseline = defaultVisible.filter((k) => currentOrder.includes(k));
+    const currentFiltered = currentOrder.filter((k) => defaultVisible.includes(k));
+    const orderChanged =
+      baseline.length === currentFiltered.length &&
+      baseline.some((k, idx) => currentFiltered[idx] !== k);
+    return (
+      hasCustomLabels || orderChanged || (this.lockedSidebarItems?.length ?? 0) > 0
+    );
+  }
+
+  loadSidebarPrefs = async (force = false) => {
+    if (this.sidebarPrefsLoaded && !force) return;
+    try {
+      const { api } = await import('@/lib/trpc');
+      const prefs = await api.workbench.prefs.get.query();
+      const sanitized = sanitizeWorkbenchPrefs(prefs);
+      runInAction(() => {
+        this.sidebarOrder = sanitized.sidebarOrder;
+        this.sidebarLabels = sanitized.sidebarLabels;
+        this.lockedSidebarItems = sanitized.lockedSidebarItems;
+        this.sidebarPrefsLoaded = true;
+      });
+    } catch {
+      // Ignore if unauthenticated or offline
+    }
+  };
+
+  toggleSidebarItemLock = async (key: string) => {
+    const nextLocked = toggleIdInList(this.lockedSidebarItems, key);
+    runInAction(() => {
+      this.lockedSidebarItems = nextLocked;
+    });
+    try {
+      const { api } = await import('@/lib/trpc');
+      const saved = await api.workbench.prefs.saveSidebar.mutate({
+        lockedSidebarItems: nextLocked,
+      });
+      const sanitized = sanitizeWorkbenchPrefs(saved);
+      runInAction(() => {
+        this.lockedSidebarItems = sanitized.lockedSidebarItems;
+      });
+    } catch {
+      // Keep optimistic lock state
+    }
+  };
+
+  saveSidebarOrder = async (nextVisibleOrder: string[]) => {
+    const seen = new Set(nextVisibleOrder);
+    const merged = [
+      ...nextVisibleOrder,
+      ...this.sidebarOrder.filter((k) => !seen.has(k)),
+    ];
+    runInAction(() => {
+      this.sidebarOrder = merged;
+    });
+    try {
+      const { api } = await import('@/lib/trpc');
+      const saved = await api.workbench.prefs.saveSidebar.mutate({
+        sidebarOrder: merged,
+      });
+      const sanitized = sanitizeWorkbenchPrefs(saved);
+      runInAction(() => {
+        this.sidebarOrder = sanitized.sidebarOrder;
+      });
+    } catch {
+      // Keep optimistic order in memory; retry on next save
+    }
+  };
+
+  saveSidebarLabel = async (key: string, label: string) => {
+    const trimmed = label.trim().slice(0, 40);
+    const nextLabels = { ...(this.sidebarLabels || {}) };
+    if (!trimmed) {
+      delete nextLabels[key];
+    } else {
+      nextLabels[key] = trimmed;
+    }
+    runInAction(() => {
+      this.sidebarLabels = nextLabels;
+    });
+    try {
+      const { api } = await import('@/lib/trpc');
+      const saved = await api.workbench.prefs.saveSidebar.mutate({
+        sidebarLabels: nextLabels,
+      });
+      const sanitized = sanitizeWorkbenchPrefs(saved);
+      runInAction(() => {
+        this.sidebarLabels = sanitized.sidebarLabels;
+      });
+    } catch {
+      // Keep optimistic label
+    }
+  };
+
+  resetSidebarPrefs = async () => {
+    runInAction(() => {
+      this.sidebarOrder = [...DEFAULT_SIDEBAR_ORDER];
+      this.sidebarLabels = {};
+      this.lockedSidebarItems = [];
+    });
+    try {
+      const { api } = await import('@/lib/trpc');
+      const saved = await api.workbench.prefs.resetSidebar.mutate();
+      const sanitized = sanitizeWorkbenchPrefs(saved);
+      runInAction(() => {
+        this.sidebarOrder = sanitized.sidebarOrder;
+        this.sidebarLabels = sanitized.sidebarLabels;
+        this.lockedSidebarItems = sanitized.lockedSidebarItems;
+      });
+    } catch {
+      // Keep reset state
+    }
   };
 }

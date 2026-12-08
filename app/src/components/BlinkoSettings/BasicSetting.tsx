@@ -12,7 +12,7 @@ import { MarkdownRender } from "../Common/MarkdownRender";
 import { PromiseCall, PromiseState } from "@/store/standard/PromiseState";
 import { api } from "@/lib/trpc";
 import { BlinkoStore } from "@/store/blinkoStore";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ShowGen2FATokenModal } from "../Common/TwoFactorModal/gen2FATokenModal";
 import { CollapsibleCard } from "../Common/CollapsibleCard";
@@ -20,7 +20,8 @@ import { eventBus } from "@/lib/event";
 import { LinkAccountModal } from "../Common/Modals/LinkAccountModal";
 import { showTipsDialog } from "../Common/TipsDialog";
 import { DialogStandaloneStore } from "@/store/module/DialogStandalone";
-import { UploadFileWrapper } from "../Common/UploadFile";
+import { AvatarCropUploadModal } from "../Common/AvatarCropUploadModal";
+import { ToastPlugin } from "@/store/module/Toast/Toast";
 import Avatar from "boring-avatars";
 import { signOut } from "../Auth/auth-client";
 import { getBlinkoEndpoint, getBlinkoFileUrl } from "@/lib/blinkoEndpoint";
@@ -31,6 +32,8 @@ export const BasicSetting = observer(() => {
   const CODE_SNIPPET = `\`\`\`javascript\n //blinko api document:${getBlinkoEndpoint() ?? window.location.origin}/api-doc\n ${CODE} \`\`\``
   const { t } = useTranslation()
   const blinko = RootStore.Get(BlinkoStore)
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false)
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null)
 
   const store = RootStore.Local(() => ({
     webhookEndpoint: '',
@@ -87,33 +90,90 @@ export const BasicSetting = observer(() => {
       <Item
         leftContent={<>{t('name')}</>}
         rightContent={
-          <div className="flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center">
             <div className="text-desc">{user.name}</div>
-            <div className="relative group">
-              <UploadFileWrapper
-                acceptImage
-                onUpload={async ({ filePath }) => {
-                  if (!user.userInfo.value?.id) return
-                  await PromiseCall(api.users.upsertUser.mutate({
-                    id: user.userInfo.value?.id,
-                    image: filePath
-                  }));
-                  await user.userInfo.call(Number(user.id))
-                  await signOut({ callbackUrl: '/signin' })
-                  eventBus.emit('user:signout')
+            <div
+              className="relative group flex items-center gap-1.5"
+              onDragOver={(e) => {
+                if (e.dataTransfer?.types?.includes('Files')) {
+                  e.preventDefault()
+                }
+              }}
+              onDrop={(e) => {
+                const file = e.dataTransfer?.files?.[0]
+                if (file && file.type.startsWith('image/')) {
+                  e.preventDefault()
+                  setPendingAvatarFile(file)
+                  setAvatarModalOpen(true)
+                }
+              }}
+            >
+              <Tooltip content="点击上传或截图裁剪头像（支持拖入图片）">
+                <button
+                  type="button"
+                  data-avatar-upload-trigger="true"
+                  onClick={() => {
+                    setPendingAvatarFile(null)
+                    setAvatarModalOpen(true)
+                  }}
+                  className="relative rounded-full cursor-pointer focus:outline-none"
+                >
+                  {user.userInfo.value?.image ? (
+                    <img
+                      src={getBlinkoFileUrl(user.userInfo.value.image, { token: user.tokenData.value?.token })}
+                      alt="avatar"
+                      className="w-10 h-10 rounded-full object-cover group-hover:opacity-80 transition-opacity"
+                    />
+                  ) : (
+                    <Image src="/logo.png" width={30} />
+                  )}
+                  <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow text-[10px]">
+                    <Icon icon="solar:scissors-linear" width="10" height="10" />
+                  </span>
+                </button>
+              </Tooltip>
+
+              <Button
+                size="sm"
+                variant="flat"
+                data-avatar-screenshot-trigger="true"
+                onPress={() => {
+                  setPendingAvatarFile(null)
+                  setAvatarModalOpen(true)
                 }}
+                startContent={<Icon icon="solar:scissors-linear" width="14" height="14" />}
+                className="h-8 text-xs"
               >
-                {user.userInfo.value?.image ? (
-                  <img
-                    src={getBlinkoFileUrl(user.userInfo.value.image, { token: user.tokenData.value?.token })}
-                    alt="avatar"
-                    className="w-10 h-10 rounded-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
-                  />
-                ) : (
-                  <Image src="/logo.png" width={30} />
-                )}
-              </UploadFileWrapper>
+                换头像 / 截图
+              </Button>
             </div>
+
+            <AvatarCropUploadModal
+              isOpen={avatarModalOpen}
+              initialFile={pendingAvatarFile}
+              onOpenChange={(open) => {
+                setAvatarModalOpen(open)
+                if (!open) setPendingAvatarFile(null)
+              }}
+              onUploaded={async ({ filePath }) => {
+                if (!user.userInfo.value?.id) return
+                await PromiseCall(api.users.upsertUser.mutate({
+                  id: user.userInfo.value.id,
+                  image: filePath
+                }))
+                await user.userInfo.call(Number(user.id))
+                if (user.tokenData.value?.user) {
+                  user.tokenData.save({
+                    ...user.tokenData.value,
+                    user: {
+                      ...user.tokenData.value.user,
+                      image: filePath
+                    }
+                  })
+                }
+                RootStore.Get(ToastPlugin).success('头像已更新')
+              }}
+            />
 
             <Button variant="flat" isIconOnly startContent={<Icon icon="tabler:edit" width="20" height="20" />} size='sm'
               onPress={e => {

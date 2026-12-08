@@ -39,3 +39,6 @@ flatpak-build/
 flatpak-repo/
 .flatpak-builder/
 *.flatpak
+.mac-build/
+release/
+*.dmg

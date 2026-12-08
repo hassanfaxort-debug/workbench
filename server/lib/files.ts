@@ -46,6 +46,28 @@ export function sanitizeUploadFileName(name: string): string {
   return sanitized;
 }
 
+export function sanitizeUploadFolderPath(folder?: string): string {
+  if (!folder || typeof folder !== 'string') return '';
+  const trimmed = folder.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes('..') || trimmed.includes('\\')) {
+    throw new Error('Invalid folder path: path traversal detected');
+  }
+  const segments = trimmed.split('/').map((s) => s.trim()).filter(Boolean);
+  const cleanSegments: string[] = [];
+  for (const seg of segments) {
+    if (seg === '.' || seg === '..') {
+      throw new Error('Invalid folder path: path traversal detected');
+    }
+    const safeSeg = sanitizeFilename(seg, { replacement: '_' });
+    if (!safeSeg || safeSeg !== seg) {
+      throw new Error('Invalid folder path: contains dangerous characters');
+    }
+    cleanSegments.push(safeSeg);
+  }
+  return cleanSegments.join('/');
+}
+
 export class FileService {
   /**
    * Validates and sanitizes a file path to prevent path traversal attacks
@@ -278,7 +300,13 @@ export class FileService {
       if (attachmentPath) {
         await prisma.attachments.delete({ where: { id: attachmentPath.id } })
       }
-      await unlink(filepath);
+      try {
+        await unlink(filepath);
+      } catch (err: any) {
+        if (err?.code !== 'ENOENT') {
+          throw err;
+        }
+      }
     }
   }
 
@@ -357,14 +385,15 @@ export class FileService {
 
   static async uploadFileStream(
     {
-      stream, originalName, fileSize, type, accountId, metadata
+      stream, originalName, fileSize, type, accountId, metadata, folder
     }: {
-      stream: ReadableStream, originalName: string, fileSize: number, type: string, accountId: number, metadata?: any
+      stream: ReadableStream, originalName: string, fileSize: number, type: string, accountId: number, metadata?: any, folder?: string
     }) {
     const config = await getGlobalConfig({ useAdmin: true });
     const extension = path.extname(originalName);
     const rawBaseName = path.basename(originalName, extension);
     const baseName = sanitizeUploadFileName(rawBaseName);
+    const safeFolder = sanitizeUploadFolderPath(folder);
     const timestamp = Date.now();
     const timestampedFileName = `${baseName}_${timestamp}${extension}`;
 
@@ -372,13 +401,9 @@ export class FileService {
       if (config.objectStorage === 's3') {
         const { s3ClientInstance } = await this.getS3Client();
 
-        let customPath = config.s3CustomPath || '';
-        if (customPath) {
-          customPath = customPath.startsWith('/') ? customPath : '/' + customPath;
-          customPath = customPath.endsWith('/') ? customPath : customPath + '/';
-        }
-
-        const s3Key = `${customPath}${timestampedFileName}`.replace(/^\//, '');
+        const customPart = (config.s3CustomPath || '').replace(/^\/+|\/+$/g, '');
+        const prefixParts = [customPart, safeFolder].filter(Boolean).join('/');
+        const s3Key = prefixParts ? `${prefixParts}/${timestampedFileName}` : timestampedFileName;
 
         const passThrough = new PassThrough();
         const nodeReadable = Readable.fromWeb(stream as any);
@@ -425,13 +450,9 @@ export class FileService {
         return { filePath: s3Url, fileName: timestampedFileName };
 
       } else {
-        let customPath = config.localCustomPath || '';
-        if (customPath) {
-          customPath = customPath.startsWith('/') ? customPath : '/' + customPath;
-          customPath = customPath.endsWith('/') ? customPath : customPath + '/';
-        }
-
-        const relativePath = `${customPath}${timestampedFileName}`.replace(/^\//, '');
+        const customPart = (config.localCustomPath || '').replace(/^\/+|\/+$/g, '');
+        const prefixParts = [customPart, safeFolder].filter(Boolean).join('/');
+        const relativePath = prefixParts ? `${prefixParts}/${timestampedFileName}` : timestampedFileName;
         const fullPath = this.validateAndResolvePath(relativePath);
         await fs.mkdir(path.dirname(fullPath), { recursive: true });
 

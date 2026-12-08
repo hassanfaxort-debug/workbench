@@ -14,6 +14,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { LoadingAndEmpty } from "@/components/Common/LoadingAndEmpty";
 import { PhotoProvider } from "react-photo-view";
 import { useNavigate } from "react-router-dom";
+import { useDropzone } from "react-dropzone";
 const Page = observer(() => {
   const navigate = useNavigate();
   const resourceStore = RootStore.Get(ResourceStore);
@@ -42,10 +43,37 @@ const Page = observer(() => {
     return ['Root', ...resourceStore.currentFolder.split('/')];
   }, [resourceStore.currentFolder]);
 
+  const {
+    getRootProps,
+    getInputProps,
+    isDragActive,
+    open: openUploadPicker,
+  } = useDropzone({
+    multiple: true,
+    noClick: true,
+    noKeyboard: true,
+    onDrop: (acceptedFiles) => {
+      if (acceptedFiles.length > 0) {
+        void resourceStore.uploadFiles(acceptedFiles, resourceStore.currentFolder);
+      }
+    },
+  });
+
   resourceStore.use();
 
   return (
-    <>
+    <div {...getRootProps()} className="relative h-full w-full outline-none">
+      <input {...getInputProps()} data-resource-upload-input="true" />
+      {isDragActive && (
+        <div className="fixed inset-0 z-50 pointer-events-none bg-primary/10 backdrop-blur-[2px] border-2 border-dashed border-primary flex items-center justify-center">
+          <div className="bg-background/95 border border-primary/40 rounded-2xl px-6 py-4 shadow-lg flex items-center gap-3 text-sm font-semibold text-primary">
+            <Icon icon="tabler:upload" className="w-6 h-6" />
+            <span>
+              松开鼠标立即上传到「{resourceStore.currentFolder || '根目录'}」
+            </span>
+          </div>
+        </div>
+      )}
       <DragDropContext onDragEnd={resourceStore.handleDragEnd}>
         <ScrollArea
           fixMobileTopBar
@@ -95,7 +123,7 @@ const Page = observer(() => {
               </AnimatePresence>
             </div>
 
-            <div className="flex items-center gap-2 mt-2 ">
+            <div className="flex flex-wrap items-center gap-2 mt-2 ">
               <motion.div
                 initial={{ x: 20, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
@@ -109,6 +137,35 @@ const Page = observer(() => {
                 <Button
                   size="sm"
                   color="primary"
+                  data-resource-upload-btn="true"
+                  isLoading={resourceStore.isUploading}
+                  onPress={openUploadPicker}
+                  startContent={
+                    !resourceStore.isUploading ? (
+                      <Icon icon="tabler:upload" className="w-4 h-4" />
+                    ) : undefined
+                  }
+                >
+                  {resourceStore.isUploading
+                    ? resourceStore.uploadStatusText || t('uploading')
+                    : t('upload-file')}
+                </Button>
+              </motion.div>
+
+              <motion.div
+                initial={{ x: 20, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: 20, opacity: 0 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 300,
+                  damping: 25
+                }}
+              >
+                <Button
+                  size="sm"
+                  color="primary"
+                  variant="flat"
                   onPress={resourceStore.handleNewFolder}
                   startContent={<Icon icon="material-symbols:create-new-folder-outline" className="w-5 h-5" />}
                 >
@@ -179,6 +236,29 @@ const Page = observer(() => {
             isEmpty={!resources.length}
             emptyMessage={t('no-resources-found')}
           />
+          {!resourceStore.blinko.resourceList.isLoading && !resources.length && (
+            <div className="mt-3 rounded-2xl border-2 border-dashed border-default-300/80 bg-background/70 p-6 flex flex-col items-center justify-center gap-2.5 text-center">
+              <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <Icon icon="tabler:upload" className="w-6 h-6" />
+              </div>
+              <div className="text-sm font-medium text-foreground">
+                {t('there-are-no-resources-yet-go-upload-them-now')}
+              </div>
+              <div className="text-xs text-desc">
+                支持点击下方按钮选择多个文件，或直接将文件拖入页面上传到「{resourceStore.currentFolder || '根目录'}」
+              </div>
+              <Button
+                size="sm"
+                color="primary"
+                variant="flat"
+                isLoading={resourceStore.isUploading}
+                onPress={openUploadPicker}
+                startContent={<Icon icon="tabler:upload" className="w-4 h-4" />}
+              >
+                {t('upload-file')}
+              </Button>
+            </div>
+          )}
           <PhotoProvider>
             {resources.length > 0 && (
               <Droppable droppableId="resources">
@@ -209,7 +289,7 @@ const Page = observer(() => {
         </ScrollArea>
       </DragDropContext>
       <ResourceMultiSelectPop />
-    </>
+    </div>
   );
 });
 

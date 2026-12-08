@@ -38,6 +38,8 @@ export const DEFAULT_MODEL_TEMPLATES: ModelTemplate[] = [
   { modelKey: 'tts-1-hd', title: 'TTS 1 HD', capabilities: { audio: true } },
 
   // Anthropic Models
+  { modelKey: 'claude-sonnet-4-5-20250929', title: 'Claude 4.5 Sonnet', capabilities: { inference: true, tools: true, image: true } },
+  { modelKey: 'claude-haiku-4-5-20251001', title: 'Claude 4.5 Haiku', capabilities: { inference: true, tools: true, image: true } },
   { modelKey: 'claude-3-5-sonnet-20241022', title: 'Claude 3.5 Sonnet', capabilities: { inference: true, tools: true, image: true } },
   { modelKey: 'claude-3-5-haiku-20241022', title: 'Claude 3.5 Haiku', capabilities: { inference: true, tools: true, image: true } },
   { modelKey: 'claude-3-opus-20240229', title: 'Claude 3 Opus', capabilities: { inference: true, tools: true, image: true } },
@@ -47,9 +49,18 @@ export const DEFAULT_MODEL_TEMPLATES: ModelTemplate[] = [
   { modelKey: 'claude-2.0', title: 'Claude 2.0', capabilities: { inference: true } },
   { modelKey: 'claude-instant-1.2', title: 'Claude Instant 1.2', capabilities: { inference: true } },
 
-  // Google Models
-  { modelKey: 'gemini-1.5-pro', title: 'Gemini 1.5 Pro', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
-  { modelKey: 'gemini-1.5-flash', title: 'Gemini 1.5 Flash', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
+  // Google Models (newest / highest first)
+  { modelKey: 'gemini-4-carbon', title: 'Gemini 4 Carbon', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-4-neon', title: 'Gemini 4 Neon', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-4-hydrogen', title: 'Gemini 4 Hydrogen', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3.8-flash', title: 'Gemini 3.8 Flash', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3.6-flash', title: 'Gemini 3.6 Flash', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3.5-flash', title: 'Gemini 3.5 Flash', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3.5-flash-lite', title: 'Gemini 3.5 Flash-Lite', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3.1-pro-preview', title: 'Gemini 3.1 Pro (Preview)', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-3-flash-preview', title: 'Gemini 3 Flash (Preview)', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-1.5-pro', title: 'Gemini 1.5 Pro', capabilities: { inference: true, tools: true, image: true, video: true } },
+  { modelKey: 'gemini-1.5-flash', title: 'Gemini 1.5 Flash', capabilities: { inference: true, tools: true, image: true, video: true } },
   { modelKey: 'gemini-pro', title: 'Gemini Pro', capabilities: { inference: true, tools: true } },
   { modelKey: 'gemini-pro-vision', title: 'Gemini Pro Vision', capabilities: { inference: true, image: true } },
   { modelKey: 'text-embedding-004', title: 'Text Embedding 004', capabilities: { embedding: true }, config: { embeddingDimensions: 768 } },
@@ -91,6 +102,7 @@ export const DEFAULT_MODEL_TEMPLATES: ModelTemplate[] = [
 
   // DeepSeek Models
   { modelKey: 'deepseek-chat', title: 'DeepSeek Chat', capabilities: { inference: true, tools: true } },
+  { modelKey: 'deepseek-reasoner', title: 'DeepSeek Reasoner (R1)', capabilities: { inference: true, tools: true } },
   { modelKey: 'deepseek-coder', title: 'DeepSeek Coder', capabilities: { inference: true, tools: true } },
   { modelKey: 'deepseek-v2.5', title: 'DeepSeek V2.5', capabilities: { inference: true, tools: true } },
 
@@ -200,4 +212,29 @@ export function inferModelCapabilities(modelName: string): ModelCapabilities {
     embedding: false,
     rerank: false
   };
+}
+
+const PROVIDER_MODEL_MATCHERS: Record<string, (modelKey: string) => boolean> = {
+  google: (k) => k.startsWith('gemini') || k === 'text-embedding-004',
+  gemini: (k) => k.startsWith('gemini') || k === 'text-embedding-004',
+  openai: (k) => /^(?:gpt-|text-embedding-|dall-e-|tts-)/.test(k) && !k.includes('-azure'),
+  anthropic: (k) => k.startsWith('claude-'),
+  deepseek: (k) => k.startsWith('deepseek-'),
+  siliconflow: (k) => /^(?:deepseek-|qwen|llama)/.test(k),
+  openrouter: (k) => /^(?:gpt-|claude-|gemini-|deepseek-|llama-)/.test(k),
+  minimax: (k) => k.toLowerCase().startsWith('minimax-'),
+  azure: (k) => k.endsWith('-azure') || /^(?:gpt-4o|gpt-4|gpt-3\.5|text-embedding-)/.test(k),
+  azureopenai: (k) => k.endsWith('-azure') || /^(?:gpt-4o|gpt-4|gpt-3\.5|text-embedding-)/.test(k),
+  voyageai: (k) => k.startsWith('voyage-') || k.startsWith('rerank-'),
+  ollama: (k) => k.includes(':') || ['nomic-embed-text', 'mxbai-embed-large'].includes(k),
+};
+
+export function getFallbackTemplatesForProvider(providerType: string): ModelTemplate[] {
+  const matcher = PROVIDER_MODEL_MATCHERS[String(providerType || '').toLowerCase()];
+  if (!matcher) {
+    return DEFAULT_MODEL_TEMPLATES.filter((t) =>
+      /^(?:gpt-4o|gpt-4o-mini|deepseek-chat|claude-3-5-sonnet|gemini-3\.5-flash)/.test(t.modelKey),
+    );
+  }
+  return DEFAULT_MODEL_TEMPLATES.filter((t) => matcher(t.modelKey));
 }

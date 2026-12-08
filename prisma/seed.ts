@@ -101,7 +101,17 @@ async function main() {
 }
 
 export async function seedDefaultFonts() {
-  const fontsDir = path.resolve(__dirname, "../app/public/fonts");
+  const candidateAppFonts = path.resolve(__dirname, "../app/public/fonts");
+  const candidateServerFonts = path.resolve(__dirname, "../server/public/fonts");
+  const candidateLocalFonts = path.resolve(__dirname, "../public/fonts");
+  let fontsDir = candidateAppFonts;
+  for (const dir of [candidateAppFonts, candidateServerFonts, candidateLocalFonts]) {
+    try {
+      await fs.access(dir);
+      fontsDir = dir;
+      break;
+    } catch {}
+  }
 
   const localFonts = await scanLocalFonts(fontsDir);
 

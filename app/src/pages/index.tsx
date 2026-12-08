@@ -16,6 +16,7 @@ import { NoteType } from '@shared/lib/types';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { DndContext, closestCenter, DragOverlay } from '@dnd-kit/core';
 import { useDragCard, DraggableBlinkoCard } from '@/hooks/useDragCard';
+import { FocusTodoPanel } from '@/workbench/components/FocusTodoPanel';
 
 interface TodoGroup {
   displayDate: string;
@@ -131,7 +132,7 @@ const Home = observer(() => {
       }}
       className={`pt-1 md:p-0 relative h-full flex flex-col-reverse md:flex-col mx-auto w-full`}>
 
-      {store.showEditor && isPc && !blinko.config.value?.hidePcEditor && <div className='px-2 md:px-6' >
+      {store.showEditor && !isTodoView && isPc && !blinko.config.value?.hidePcEditor && <div className='px-2 md:px-6' >
         <BlinkoEditor mode='create' key='create-key' onHeightChange={height => {
           if (!isPc) return
           store.editorHeight = height
@@ -139,51 +140,30 @@ const Home = observer(() => {
       </div>}
       {(!isPc || blinko.config.value?.hidePcEditor) && <BlinkoAddButton />}
 
-      <LoadingAndEmpty
-        isLoading={currentListState.isLoading}
-        isEmpty={currentListState.isEmpty}
-      />
+      {isTodoView ? (
+        <div className="px-2 md:px-6 py-2 overflow-y-auto h-full">
+          <FocusTodoPanel />
+        </div>
+      ) : (
+        <>
+          <LoadingAndEmpty
+            isLoading={currentListState.isLoading}
+            isEmpty={currentListState.isEmpty}
+          />
 
-      {
-        !currentListState.isEmpty &&
-        <ScrollArea
-          ref={scrollAreaRef}
-          fixMobileTopBar
-          onRefresh={async () => {
-            await currentListState.resetAndCall({})
-          }}
-          onBottom={() => {
-            blinko.onBottom();
-          }}
-          style={{ height: store.showEditor ? `calc(100% - ${(isPc ? (!store.showEditor ? store.editorHeight : 10) : 0)}px)` : '100%' }}
-          className={`px-2 mt-0 md:${blinko.config.value?.hidePcEditor ? 'mt-0' : 'mt-4'} md:px-6 w-full h-full !transition-all scroll-area`}>
-
-          {isTodoView ? (
-            <div className="timeline-view relative">
-              {Object.entries(todosByDate).map(([date, { displayDate, todos }]) => (
-                <div key={date} className="mb-6 relative">
-                  <div className="flex items-center mb-2 relative z-10">
-                    <div className="w-4 h-4 rounded-sm bg-primary absolute left-[4.5px] transform translate-x-[-50%]"></div>
-                    <h3 className="text-base font-bold ml-5">{displayDate}</h3>
-                  </div>
-                  <div className="md:pl-4">
-                    {todos.map(todo => (
-                      <div key={todo.id} className="mb-3">
-                        <BlinkoCard blinkoItem={todo} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {Object.keys(todosByDate).length === 0 && (
-                <div className="text-center py-8 text-gray-500">
-                  <Icon icon="mdi:clipboard-text-outline" width="48" height="48" className="mx-auto mb-2 opacity-50" />
-                  <p>{t('no-data-here-well-then-time-to-write-a-note')}</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <>
+          {
+            !currentListState.isEmpty &&
+            <ScrollArea
+              ref={scrollAreaRef}
+              fixMobileTopBar
+              onRefresh={async () => {
+                await currentListState.resetAndCall({})
+              }}
+              onBottom={() => {
+                blinko.onBottom();
+              }}
+              style={{ height: store.showEditor ? `calc(100% - ${(isPc ? (!store.showEditor ? store.editorHeight : 10) : 0)}px)` : '100%' }}
+              className={`px-2 mt-0 md:${blinko.config.value?.hidePcEditor ? 'mt-0' : 'mt-4'} md:px-6 w-full h-full !transition-all scroll-area`}>
               <DndContext
                 sensors={sensors}
                 collisionDetection={closestCenter}
@@ -224,12 +204,11 @@ const Home = observer(() => {
                   ) : null}
                 </DragOverlay>
               </DndContext>
-            </>
-          )}
-
-          {store.showLoadAll && <div className='select-none w-full text-center text-sm font-bold text-ignore my-4'>{t('all-notes-have-been-loaded', { items: currentListState.value?.length })}</div>}
-        </ScrollArea>
-      }
+              {store.showLoadAll && <div className='select-none w-full text-center text-sm font-bold text-ignore my-4'>{t('all-notes-have-been-loaded', { items: currentListState.value?.length })}</div>}
+            </ScrollArea>
+          }
+        </>
+      )}
     </div>
   );
 });

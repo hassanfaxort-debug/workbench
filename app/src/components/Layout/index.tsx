@@ -22,6 +22,7 @@ import { DialogStandaloneStore } from '@/store/module/DialogStandalone';
 import { ToastPlugin } from '@/store/module/Toast/Toast';
 import { BarSearchInput } from './BarSearchInput';
 import { BlinkoNotification } from '@/components/BlinkoNotification';
+import { FloatingToolbar } from '@/workbench/components/FloatingToolbar';
 import { AiStore } from '@/store/aiStore';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
 
@@ -74,7 +75,9 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
     location.pathname.includes('/share') ||
     location.pathname == '/editor' ||
     location.pathname == '/oauth-callback' ||
-    location.pathname.includes('/ai-share')
+    location.pathname.includes('/ai-share') ||
+    location.pathname.includes('/bill-share') ||
+    location.pathname.includes('/crypto-share')
   ) {
     return <>{children}</>;
   }
@@ -129,8 +132,8 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
                     {location.pathname == '/ai'
                       ? !!RootStore.Get(AiStore).currentConversation.value?.title
                         ? RootStore.Get(AiStore).currentConversation.value?.title
-                        : t(base.currentTitle)
-                      : t(base.currentTitle)}
+                        : base.getRouteLabel(base.currentTitle, t)
+                      : base.getRouteLabel(base.currentTitle, t)}
                   </div>
                   {searchParams.get('path') != 'trash' ? (
                     <Icon
@@ -203,7 +206,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
 
         {/* backdrop  pt-6 -mt-6 to fix the editor tooltip position */}
         <ScrollArea onBottom={() => { }} className={`${isPc ? 'h-[calc(100%_-_70px)]' : 'h-full'} !overflow-y-auto overflow-x-hidden mt-[-4px]`}>
-          <div className="relative flex h-full w-full flex-col rounded-medium layout-container">
+          <div className="relative flex h-full w-full flex-col rounded-medium layout-container md:pr-16">
             <div className="hidden md:block absolute top-[-37%] right-[5%] z-[0] h-[350px] w-[350px] overflow-hidden blur-3xl ">
               <div className="w-full h-[356px] bg-[#9936e6] opacity-20" style={{ clipPath: 'circle(50% at 50% 50%)' }} />
             </div>
@@ -212,6 +215,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
         </ScrollArea>
 
         <MobileNavBar onItemClick={() => setisOpen(false)} />
+        <FloatingToolbar />
         <BlinkoRightClickMenu />
       </main>
     </div>

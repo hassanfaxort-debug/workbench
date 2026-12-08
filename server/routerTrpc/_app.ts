@@ -23,7 +23,9 @@ import { taskRouter } from './task';
 import { aiScheduledTaskRouter } from './aiScheduledTask';
 import { mcpServersRouter } from './mcpServers';
 import { fontRouter } from './font';
+import { workbenchRouter } from '../workbench';
 export const appRouter = router({
+  workbench: workbenchRouter,
   ai: aiRouter,
   notes: noteRouter,
   tags: tagRouter,

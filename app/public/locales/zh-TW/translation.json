@@ -853,5 +853,12 @@
   "custom-title": "自訂標題",
   "custom-title-tip": "用於瀏覽器分頁和登入頁標題，留空將使用預設標題。",
   "custom-title-placeholder": "請輸入標題（1-50個字元）",
-  "login-with": "使用 {{title}} 登入"
+  "login-with": "使用 {{title}} 登入",
+  "workbench-home": "今日工作台",
+  "bookmarks": "書籤與導航",
+  "rss": "RSS 訂閱",
+  "password-vault": "密碼保險箱",
+  "ai-assistant": "AI 助手",
+  "bills": "賬單",
+  "crypto-tracker": "加密貨幣追蹤"
 }

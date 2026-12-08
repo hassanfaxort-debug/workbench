@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import http from "node:http";
 import https from "node:https";
+import { gunzipSync, inflateSync } from "node:zlib";
 
 // Explicit prefix arithmetic also works on deployed Bun versions whose
 // node:net BlockList implementation does not enforce IPv4 entries correctly.
@@ -92,7 +93,13 @@ export async function withPublicRequestDeadline<T>(deadline: number, operation: 
 // not use an ambient HTTP proxy that could resolve the destination differently.
 export async function fetchPublicUrl(
   input: string,
-  options: { maxBytes?: number; timeoutMs?: number; redirects?: number; deadline?: number } = {},
+  options: {
+    maxBytes?: number;
+    timeoutMs?: number;
+    redirects?: number;
+    deadline?: number;
+    headers?: Record<string, string>;
+  } = {},
 ) {
   let target = input;
   const deadline = Math.min(options.deadline ?? Infinity, Date.now() + (options.timeoutMs ?? 5000));
@@ -115,9 +122,12 @@ export async function fetchPublicUrl(
         {
           agent: false,
           headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; BlinkoWorkbench/1.0; +https://blinko.space)",
             Accept:
-              "text/html,application/xhtml+xml,application/json;q=0.8,*/*;q=0.5",
+              "application/rss+xml,application/atom+xml,application/feed+json,application/xml,text/xml,text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
             "Accept-Encoding": "identity",
+            ...(options.headers || {}),
           },
           lookup: (_host, opts: any, callback: any) => {
             if (opts?.all) callback(null, [address]);
@@ -162,14 +172,25 @@ export async function fetchPublicUrl(
       target = new URL(location, url).href;
       continue;
     }
+    let decodedBuffer = result.buffer;
+    const contentEncoding = (result.headers.get("content-encoding") || "").toLowerCase();
+    try {
+      if (contentEncoding.includes("gzip")) {
+        decodedBuffer = gunzipSync(result.buffer);
+      } else if (contentEncoding.includes("deflate")) {
+        decodedBuffer = inflateSync(result.buffer);
+      }
+    } catch {
+      decodedBuffer = result.buffer;
+    }
     return {
       status: result.status,
       ok: result.status >= 200 && result.status < 300,
       headers: result.headers,
       url: url.href,
-      arrayBuffer: async () => result.buffer,
-      text: async () => result.buffer.toString("utf8"),
-      json: async () => JSON.parse(result.buffer.toString("utf8")),
+      arrayBuffer: async () => decodedBuffer,
+      text: async () => decodedBuffer.toString("utf8"),
+      json: async () => JSON.parse(decodedBuffer.toString("utf8")),
     };
   }
   throw new Error("Too many remote redirects");

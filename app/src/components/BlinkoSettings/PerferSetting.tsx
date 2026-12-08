@@ -97,11 +97,11 @@ export const PerferSetting = observer(() => {
         <SelectDropdown
           value={blinko.config.value?.defaultHomePage}
           placeholder={t('select-default-home-page')}
-          options={base.routerList
-            .filter(route => route.href === '/' || route.href.startsWith('/?path='))
+          options={base.orderedRouterList
+            .filter(route => route.href === '/' || route.href === '/workbench' || route.href === '/bookmarks' || route.href === '/rss' || route.href === '/bills' || route.href.startsWith('/?path='))
             .map(route => ({
-              key: route.href === '/' ? 'blinko' : route.href.split('=')[1],
-              label: t(route.title)
+              key: route.href === '/' ? 'blinko' : route.href === '/workbench' ? 'workbench' : route.href === '/bookmarks' ? 'bookmarks' : route.href === '/rss' ? 'rss' : route.href === '/bills' ? 'bills' : route.href.split('=')[1],
+              label: base.getRouteLabel(route.title, t)
             }))}
           onChange={async (value) => {
             await PromiseCall(api.config.update.mutate({

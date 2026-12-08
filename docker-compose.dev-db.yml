@@ -1,0 +1,23 @@
+# 本地开发用数据库（仅 PostgreSQL，应用本身用 bun 在本机运行）
+# 启动：docker compose -f docker-compose.dev-db.yml up -d
+services:
+  postgres:
+    image: postgres:14
+    container_name: workbench-postgres-dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5435:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-workbench_dev_pw}
+    volumes:
+      - workbench-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  workbench-pg-data:

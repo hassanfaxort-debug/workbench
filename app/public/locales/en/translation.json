@@ -839,5 +839,12 @@
   "custom-title": "Custom Title",
   "custom-title-tip": "Used for browser tab and sign-in title. Leave empty to use the default title.",
   "custom-title-placeholder": "Enter a title (1-50 chars)",
-  "login-with": "Login With {{title}}"
+  "login-with": "Login With {{title}}",
+  "workbench-home": "Workbench",
+  "bookmarks": "Bookmarks",
+  "rss": "RSS Feeds",
+  "password-vault": "Vault",
+  "ai-assistant": "AI Assistant",
+  "bills": "Bills",
+  "crypto-tracker": "Crypto Tracker"
 }

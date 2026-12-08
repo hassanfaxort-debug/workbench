@@ -856,5 +856,12 @@
   "custom-title": "自定义标题",
   "custom-title-tip": "用于浏览器标签页和登录页标题，留空将使用默认标题。",
   "custom-title-placeholder": "请输入标题（1-50个字符）",
-  "login-with": "登录 {{title}}"
+  "login-with": "登录 {{title}}",
+  "workbench-home": "今日工作台",
+  "bookmarks": "书签与导航",
+  "rss": "RSS 订阅",
+  "password-vault": "密码保险箱",
+  "ai-assistant": "AI 助手",
+  "bills": "账单",
+  "crypto-tracker": "加密货币追踪"
 }

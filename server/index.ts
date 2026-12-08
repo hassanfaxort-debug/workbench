@@ -13,6 +13,7 @@ import { DBJob } from './jobs/dbjob';
 import { RebuildEmbeddingJob } from './jobs/rebuildEmbeddingJob';
 import { RecommandJob } from './jobs/recommandJob';
 import { AIScheduledTaskJob } from './jobs/aiScheduledTaskJob';
+import { WorkbenchRssJob } from './workbench/rssJob';
 
 // tRPC related imports
 import { createContext } from './context';
@@ -46,14 +47,22 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('unhandledRejection:', reason);
 });
 
+let httpServer: any = null;
+
 process.on('SIGTERM', async () => {
   console.log('SIGTERM received, shutting down gracefully...');
+  try {
+    httpServer?.close?.();
+  } catch {}
   await stopPgBoss();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
   console.log('SIGINT received, shutting down gracefully...');
+  try {
+    httpServer?.close?.();
+  } catch {}
   await stopPgBoss();
   process.exit(0);
 });
@@ -80,6 +89,7 @@ async function initializeJobs() {
     await RebuildEmbeddingJob.initialize();
     await RecommandJob.initialize();
     await AIScheduledTaskJob.initialize();
+    await WorkbenchRssJob.initialize();
     
     console.log('All scheduled jobs initialized successfully');
   } catch (error) {
@@ -90,10 +100,9 @@ async function initializeJobs() {
 
 // Server configuration
 const app = express();
-const PORT = 1111;
+const PORT = Number(process.env.PORT) || 1111;
 const appRootDev = path.resolve(__dirname, '../app');
 const appRootProd = path.resolve(__dirname, '../server');
-let server: any = null;
 
 if (process.env.NODE_ENV === 'production') {
   // Vite configuration
@@ -154,7 +163,10 @@ async function setupApiRoutes(app: express.Application) {
   // Helper function to serve vditor dependencies with gzip compression
   const serveVditorFile = (routePath: string, filePath: string) => {
     app.use(routePath, (req, res) => {
-      const fullPath = path.resolve(__dirname, filePath);
+      const localPath = path.resolve(__dirname, filePath);
+      const fullPath = fs.existsSync(localPath)
+        ? localPath
+        : path.resolve(__dirname, '../server', filePath);
       
       // Check if file exists
       if (!fs.existsSync(fullPath)) {
@@ -312,17 +324,17 @@ async function bootstrap() {
     await initializeJobs();
 
     // Start or update server
-    if (!server) {
-      const server = app.listen(PORT, "0.0.0.0", () => {
+    if (!httpServer) {
+      httpServer = app.listen(PORT, "0.0.0.0", () => {
         console.log(`🎉server start on port http://0.0.0.0:${PORT} - env: ${process.env.NODE_ENV || 'development'}`);
       });
       
       // Increase timeout for large file uploads (5 minutes)
-      server.timeout = 5 * 60 * 1000;
-      server.keepAliveTimeout = 5 * 60 * 1000;
-      server.headersTimeout = 5 * 60 * 1000;
+      httpServer.timeout = 5 * 60 * 1000;
+      httpServer.keepAliveTimeout = 5 * 60 * 1000;
+      httpServer.headersTimeout = 5 * 60 * 1000;
       
-      ViteExpress.bind(app, server); // the server binds to all network interfaces
+      ViteExpress.bind(app, httpServer); // the server binds to all network interfaces
     } else {
       console.log(`API routes updated - env: ${process.env.NODE_ENV || 'development'}`);
     }
@@ -330,11 +342,11 @@ async function bootstrap() {
     console.error('start server error:', err);
     try {
       // Attempt to start server even if route setup fails
-      if (!server) {
-        const server = app.listen(PORT, "0.0.0.0", () => {
+      if (!httpServer) {
+        httpServer = app.listen(PORT, "0.0.0.0", () => {
           console.log(`🎉server start on port http://0.0.0.0:${PORT} - env: ${process.env.NODE_ENV || 'development'}`);
         });
-        ViteExpress.bind(app, server); // the server binds to all network interfaces
+        ViteExpress.bind(app, httpServer); // the server binds to all network interfaces
       }
     } catch (startupError) {
       console.error('start server error:', startupError);

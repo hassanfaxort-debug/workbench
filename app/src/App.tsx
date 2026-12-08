@@ -6,6 +6,8 @@ import { HeroUIProvider } from '@heroui/react';
 import './styles/github-markdown.css';
 import 'react-photo-view/dist/react-photo-view.css';
 import '@/lib/i18n';
+import { registerWorkbenchI18n } from '@/workbench/i18n';
+registerWorkbenchI18n();
 import { initStore } from '@/store/init';
 import { CommonLayout } from '@/components/Layout';
 import { AppProvider } from '@/store/module/AppProvider';
@@ -43,6 +45,14 @@ const DetailPage = lazy(() => import('./pages/detail'));
 const ShareIndexPage = lazy(() => import('./pages/share'));
 const ShareDetailPage = lazy(() => import('./pages/share/[id]'));
 const AiSharePage = lazy(() => import('./pages/ai-share'));
+const WorkbenchPage = lazy(() => import('./workbench/WorkbenchPage'));
+const BookmarksPage = lazy(() => import('./workbench/BookmarksPage'));
+const RssPage = lazy(() => import('./workbench/RssPage'));
+const VaultPage = lazy(() => import('./workbench/VaultPage'));
+const BillsPage = lazy(() => import('./workbench/BillsPage'));
+const BillSharePage = lazy(() => import('./workbench/BillSharePage'));
+const CryptoPage = lazy(() => import('./workbench/CryptoPage'));
+const CryptoSharePage = lazy(() => import('./workbench/CryptoSharePage'));
 
 const HomeRedirect = () => {
   const navigate = useNavigate();
@@ -53,15 +63,33 @@ const HomeRedirect = () => {
   
   useEffect(() => {
     const redirectToDefaultPage = async () => {
-      await blinko.config.call();
-      const defaultHomePage = blinko.config.value?.defaultHomePage;
       const currentPath = searchParams.get('path');
-      const isDirectNavigation = location.key === 'default';
-      if (currentPath || !defaultHomePage || defaultHomePage === 'blinko' || !isDirectNavigation) {
+      if (currentPath) {
         setLoading(false);
         return;
       }
-      
+      await blinko.config.call();
+      const defaultHomePage = blinko.config.value?.defaultHomePage;
+      if (!defaultHomePage || defaultHomePage === 'workbench') {
+        navigate('/workbench', { replace: true });
+        return;
+      }
+      if (defaultHomePage === 'bills') {
+        navigate('/bills', { replace: true });
+        return;
+      }
+      if (defaultHomePage === 'bookmarks') {
+        navigate('/bookmarks', { replace: true });
+        return;
+      }
+      if (defaultHomePage === 'rss') {
+        navigate('/rss', { replace: true });
+        return;
+      }
+      if (defaultHomePage === 'blinko') {
+        setLoading(false);
+        return;
+      }
       navigate(`/?path=${defaultHomePage}`, { replace: true });
     };
     
@@ -87,9 +115,9 @@ const ProtectedRoute = ({ children }) => {
 
   useEffect(() => {
     const checkAuth = async () => {
-      const publicRoutes = ['/signin', '/signup', '/share', '/_offline', '/oauth-callback', '/ai-share', '/oauth-callback'];
+      const publicRoutes = ['/signin', '/signup', '/share', '/_offline', '/oauth-callback', '/ai-share', '/bill-share', '/crypto-share', '/oauth-callback'];
       const isPublicRoute = publicRoutes.some(route =>
-        location.pathname === route || location.pathname.startsWith('/share/') || location.pathname.startsWith('/ai-share/')
+        location.pathname === route || location.pathname.startsWith('/share/') || location.pathname.startsWith('/ai-share/') || location.pathname.startsWith('/bill-share/') || location.pathname.startsWith('/crypto-share/')
       );
       if (!userStore.isLogin && !isPublicRoute) {
         const tokenData = await getTokenData();
@@ -230,6 +258,12 @@ function AppRoutes() {
         <Suspense fallback={<LoadingPage />}>
           <Routes>
             <Route path="/" element={<ProtectedRoute><HomeRedirect /></ProtectedRoute>} />
+            <Route path="/workbench" element={<ProtectedRoute><WorkbenchPage /></ProtectedRoute>} />
+            <Route path="/bookmarks" element={<ProtectedRoute><BookmarksPage /></ProtectedRoute>} />
+            <Route path="/rss" element={<ProtectedRoute><RssPage /></ProtectedRoute>} />
+            <Route path="/vault" element={<ProtectedRoute><VaultPage /></ProtectedRoute>} />
+            <Route path="/bills" element={<ProtectedRoute><BillsPage /></ProtectedRoute>} />
+            <Route path="/crypto" element={<ProtectedRoute><CryptoPage /></ProtectedRoute>} />
             <Route path="/signin" element={<SignInPage />} />
             <Route path="/signup" element={<SignUpPage />} />
             <Route path="/hub" element={<ProtectedRoute><HubPage /></ProtectedRoute>} />
@@ -245,6 +279,8 @@ function AppRoutes() {
             <Route path="/share" element={<ShareIndexPage />} />
             <Route path="/share/:id" element={<ShareDetailPage />} />
             <Route path="/ai-share/:id" element={<AiSharePage />} />
+            <Route path="/bill-share/:token" element={<BillSharePage />} />
+            <Route path="/crypto-share/:token" element={<CryptoSharePage />} />
             <Route path="/quicknote" element={<QuickNotePage />} />
             <Route path="/quickai" element={<QuickAIPage />} />
             <Route path="/quicktool" element={<QuickToolPage />} />

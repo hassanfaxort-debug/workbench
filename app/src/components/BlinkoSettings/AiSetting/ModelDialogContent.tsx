@@ -1,5 +1,5 @@
 import { observer } from 'mobx-react-lite';
-import { Button, Input, Select, SelectItem, Autocomplete, AutocompleteItem, Tooltip, Chip } from '@heroui/react';
+import { Alert, Button, Input, Select, SelectItem, Autocomplete, AutocompleteItem, Tooltip, Chip } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
@@ -7,7 +7,8 @@ import { RootStore } from '@/store';
 import { AiSettingStore, AiModel, ModelCapabilities, ProviderModel } from '@/store/aiSettingStore';
 import { DialogStore } from '@/store/module/Dialog';
 import { ToastPlugin } from '@/store/module/Toast/Toast';
-import { CAPABILITY_ICONS, CAPABILITY_LABELS, CAPABILITY_COLORS, DEFAULT_MODEL_TEMPLATES } from './constants';
+import { CAPABILITY_ICONS, CAPABILITY_LABELS, CAPABILITY_COLORS, DEFAULT_MODEL_TEMPLATES, runCheckedTestConnect } from './constants';
+import { getFallbackTemplatesForProvider } from '@shared/lib/modelTemplates';
 import { ProviderIcon, ModelIcon } from '@/components/BlinkoSettings/AiSetting/AIIcon';
 import { api } from '@/lib/trpc';
 
@@ -41,6 +42,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
   const { t } = useTranslation()
   const aiSettingStore = RootStore.Get(AiSettingStore);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [editingModel, setEditingModel] = useState<Partial<AiModel>>(() => {
     if (model) {
@@ -77,28 +79,36 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
 
   const fetchProviderModels = async () => {
     if (!selectedProvider) return;
-
+    setFetchError(null);
     try {
-      await aiSettingStore.fetchProviderModels.call(selectedProvider as any);
-    } catch (error) {
+      const list = await aiSettingStore.fetchProviderModels.call(selectedProvider as any);
+      if (!Array.isArray(list) || list.length === 0) {
+        setFetchError('服务商返回了空模型列表，请检查 Base URL 与 API Key，或直接从下方内置推荐模型中选择 / 手动输入模型 ID。');
+      }
+    } catch (error: any) {
       console.error('Failed to fetch provider models:', error);
+      setFetchError(error?.message || '获取模型列表失败，可直接从下方内置推荐模型选择或手动输入模型 ID。');
     }
   };
 
   const handleModelSelect = (modelKey: string) => {
     const providerModels = getProviderModels();
     const providerModel = providerModels.find(m => m.id === modelKey);
-    const defaultTemplate = DEFAULT_MODEL_TEMPLATES.find(t => modelKey.toLowerCase().includes(t.modelKey.toLowerCase()));
+    const exactTemplate = DEFAULT_MODEL_TEMPLATES.find(
+      t => t.modelKey.toLowerCase() === modelKey.toLowerCase(),
+    );
+    const defaultTemplate =
+      exactTemplate ||
+      DEFAULT_MODEL_TEMPLATES.find(t => modelKey.toLowerCase().includes(t.modelKey.toLowerCase()));
 
     if (providerModel) {
-      // Use provider model data, but enhance with template capabilities if available
       const capabilities = defaultTemplate?.capabilities || aiSettingStore.inferModelCapabilities(modelKey);
       const config = defaultTemplate?.config || {};
 
       setEditingModel(prev => ({
         ...prev,
         modelKey: providerModel.id,
-        title: providerModel.name,
+        title: prev.title?.trim() ? prev.title : providerModel.name,
         capabilities: capabilities as ModelCapabilities,
         config: {
           ...prev.config,
@@ -106,15 +116,14 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
         }
       }));
     } else {
-      // Fallback for manual input
       const capabilities = defaultTemplate?.capabilities || aiSettingStore.inferModelCapabilities(modelKey);
-      const title = defaultTemplate?.title || modelKey;
+      const title = exactTemplate?.title || defaultTemplate?.title || modelKey;
       const config = defaultTemplate?.config || {};
 
       setEditingModel(prev => ({
         ...prev,
         modelKey,
-        title,
+        title: prev.title?.trim() ? prev.title : title,
         capabilities: capabilities as ModelCapabilities,
         config: {
           ...prev.config,
@@ -126,22 +135,49 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
 
   const getAllAvailableModels = () => {
     const providerModels = getProviderModels();
-    return providerModels.map(m => ({ id: m.id, name: m.name, source: 'provider' as const }));
+    const seen = new Set<string>();
+    const combined: Array<{ id: string; name: string; source: 'provider' | 'builtin' }> = [];
+
+    for (const m of providerModels) {
+      if (!m?.id || seen.has(m.id)) continue;
+      seen.add(m.id);
+      combined.push({ id: m.id, name: m.name || m.id, source: 'provider' });
+    }
+
+    if (selectedProvider) {
+      for (const tpl of getFallbackTemplatesForProvider(selectedProvider.provider)) {
+        if (seen.has(tpl.modelKey)) continue;
+        seen.add(tpl.modelKey);
+        combined.push({ id: tpl.modelKey, name: tpl.title, source: 'builtin' });
+      }
+    }
+
+    return combined;
   };
 
   const validateForm = (): boolean => {
     const newErrors: { [key: string]: string } = {};
 
     if (!editingModel.providerId) {
-      newErrors.providerId = 'Please select a provider';
+      newErrors.providerId = '请选择服务商';
     }
 
     if (!editingModel.title?.trim()) {
-      newErrors.title = 'Model name is required';
+      newErrors.title = '请输入模型显示名称';
     }
 
-    if (!editingModel.modelKey?.trim()) {
-      newErrors.modelKey = 'Model key is required';
+    const trimmedKey = editingModel.modelKey?.trim() || '';
+    if (!trimmedKey) {
+      newErrors.modelKey = '请从列表选择或输入接口真实模型 ID';
+    } else if (/\s/.test(trimmedKey)) {
+      newErrors.modelKey = '模型 ID 不能包含空格（如 gemini-4-neon、gemini-4-carbon），请不要填入带空格的显示名称';
+    } else if (
+      selectedProvider &&
+      ['google', 'gemini'].includes(selectedProvider.provider.toLowerCase()) &&
+      /^gemini-[a-z0-9.-]+$/i.test(trimmedKey) &&
+      trimmedKey !== trimmedKey.toLowerCase()
+    ) {
+      newErrors.modelKey = `Google 模型 ID 需全部小写，请改为 ${trimmedKey.toLowerCase()}`;
     }
 
 
@@ -160,7 +196,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
 
     try {
       RootStore.Get(ToastPlugin).promise(
-        api.ai.testConnect.mutate({
+        runCheckedTestConnect({
           providerId: selectedProvider.id,
           modelKey: editingModel.modelKey,
           capabilities: editingModel.capabilities
@@ -230,7 +266,8 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
 
       <Input
         label={t('model-name')}
-        placeholder="Enter display name"
+        placeholder="输入自定义显示名称（如：Google主力模型）"
+        description="仅用于界面显示，不影响接口调用"
         value={editingModel.title || ''}
         onValueChange={(value) => {
           setEditingModel(prev => ({ ...prev, title: value }));
@@ -254,6 +291,7 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
             size="sm"
             variant="light"
             color="primary"
+            data-ai-fetch-models-btn="true"
             startContent={
               aiSettingStore.fetchProviderModels.loading.value ? (
                 <Icon icon="line-md:loading-twotone-loop" width="14" height="14" className="animate-spin" />
@@ -267,24 +305,42 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
             {t('refresh-model-list')}
           </Button>
         </div>
+        {fetchError && (
+          <Alert
+            color="warning"
+            variant="faded"
+            data-ai-fetch-models-error="true"
+            title={fetchError}
+            className="text-xs py-2"
+          />
+        )}
         <Autocomplete
-          label="Model"
-          placeholder="Select or enter model"
+          label="模型 ID（modelKey）"
+          placeholder="点击下拉选择模型，或直接手动输入模型 ID（如 gemini-4-neon / gemini-4-carbon）"
+          description="必须填服务商 API 实际识别的模型 ID（区分大小写且不能含空格）；远程拉取失败时也可直接选内置推荐或快捷填入"
           inputValue={editingModel.modelKey || ''}
           onInputChange={(value) => {
-            // Find matching template for the input value
-            const defaultTemplate = DEFAULT_MODEL_TEMPLATES.find(t =>
-              value.toLowerCase().includes(t.modelKey.toLowerCase())
+            const exactTemplate = DEFAULT_MODEL_TEMPLATES.find(
+              t => t.modelKey.toLowerCase() === value.trim().toLowerCase(),
             );
-
-            const capabilities = defaultTemplate?.capabilities || aiSettingStore.inferModelCapabilities(value);
-            const config = defaultTemplate?.config || {};
-
             setEditingModel(prev => ({
               ...prev,
               modelKey: value,
-              capabilities: capabilities,
-              config: config
+              ...(exactTemplate && !prev.id
+                ? {
+                    capabilities: {
+                      inference: exactTemplate.capabilities.inference || false,
+                      tools: exactTemplate.capabilities.tools || false,
+                      image: exactTemplate.capabilities.image || false,
+                      imageGeneration: exactTemplate.capabilities.imageGeneration || false,
+                      video: exactTemplate.capabilities.video || false,
+                      audio: exactTemplate.capabilities.audio || false,
+                      embedding: exactTemplate.capabilities.embedding || false,
+                      rerank: exactTemplate.capabilities.rerank || false,
+                    },
+                    config: { ...prev.config, ...(exactTemplate.config || {}) },
+                  }
+                : {}),
             }));
 
             // Clear error message
@@ -295,13 +351,14 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
           onSelectionChange={(key) => {
             if (key) {
               handleModelSelect(String(key));
-              // Clear error message
               if (errors.modelKey) {
                 setErrors(prev => ({ ...prev, modelKey: '' }));
               }
             }
           }}
           allowsCustomValue
+          menuTrigger="focus"
+          defaultItems={getAllAvailableModels()}
           classNames={{
             base: "bg-secondbackground",
             popoverContent: "bg-secondbackground",
@@ -310,17 +367,42 @@ export default observer(function ModelDialogContent({ model }: ModelDialogConten
           isInvalid={!!errors.modelKey}
           errorMessage={errors.modelKey}
         >
-          {getAllAvailableModels().map(model => (
+          {(model) => (
             <AutocompleteItem
               key={model.id}
+              textValue={model.id}
               startContent={
                 <ModelIcon modelName={model.id} className="w-4 h-4" />
               }
+              description={model.source === 'builtin' ? `${model.name} · 内置推荐` : model.name}
             >
-              {model.name}
+              {model.id}
             </AutocompleteItem>
-          ))}
+          )}
         </Autocomplete>
+        {getAllAvailableModels().length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] text-default-400">快捷填入：</span>
+            {getAllAvailableModels().slice(0, 8).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                data-ai-quick-model={m.id}
+                onClick={() => {
+                  handleModelSelect(m.id);
+                  if (errors.modelKey) setErrors((prev) => ({ ...prev, modelKey: '' }));
+                }}
+                className={`px-2 py-0.5 rounded-full border text-[11px] transition-colors cursor-pointer ${
+                  editingModel.modelKey === m.id
+                    ? 'border-primary bg-primary/10 text-primary font-medium'
+                    : 'border-default-200 bg-default-50 hover:border-primary/60 text-default-600'
+                }`}
+              >
+                {m.id}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">

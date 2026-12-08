@@ -30,9 +30,8 @@ export const MobileNavBar = observer(({ onItemClick }: MobileNavBarProps) => {
     searchParams
   };
 
-  // Get all visible items for mobile, including those that might be hidden in sidebar
-  // Make sure to include items even if they have hiddenSidebar=true but hiddenMobile=false
-  const mobileItems = base.routerList.filter(i => !i.hiddenMobile);
+  // Get all visible items for mobile, synced with customized sidebar order
+  const mobileItems = base.orderedMobileNavList;
 
   return (
     <motion.div

@@ -17,6 +17,14 @@ interface LLMConfig {
   apiVersion?: any;
 }
 
+export function normalizeGoogleModelKey(rawModelKey: string): string {
+  const trimmed = String(rawModelKey || '').trim();
+  if (/^gemini-[a-z0-9.-]+$/i.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  return trimmed;
+}
+
 export class LLMProvider extends BaseProvider {
   async getLanguageModel(config: LLMConfig): Promise<LanguageModelV1> {
     await this.ensureInitialized();
@@ -36,11 +44,18 @@ export class LLMProvider extends BaseProvider {
         }).languageModel(config.modelKey);
 
       case 'gemini':
-      case 'google':
+      case 'google': {
+        const customBase = config.baseURL?.trim();
+        const useCustomBase =
+          Boolean(customBase) &&
+          !/^https:\/\/generativelanguage\.googleapis\.com\/v1\/?$/i.test(customBase);
+        const normalizedModelKey = normalizeGoogleModelKey(config.modelKey);
         return createGoogleGenerativeAI({
           apiKey: config.apiKey,
+          ...(useCustomBase ? { baseURL: customBase } : {}),
           fetch: this.proxiedFetch
-        }).languageModel(config.modelKey);
+        }).languageModel(normalizedModelKey);
+      }
 
       case 'ollama':
         return createOllama({

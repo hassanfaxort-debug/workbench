@@ -9,7 +9,7 @@ import ProviderDialogContent from './ProviderDialogContent';
 import ModelDialogContent from './ModelDialogContent';
 import { ProviderIcon, ModelIcon } from '@/components/BlinkoSettings/AiSetting/AIIcon';
 import { useMediaQuery } from 'usehooks-ts';
-import { CAPABILITY_ICONS, CAPABILITY_LABELS, CAPABILITY_COLORS, PROVIDER_TEMPLATES } from './constants';
+import { CAPABILITY_ICONS, CAPABILITY_LABELS, CAPABILITY_COLORS, PROVIDER_TEMPLATES, runCheckedTestConnect } from './constants';
 import { showTipsDialog } from '@/components/Common/TipsDialog';
 import { DialogStandaloneStore } from '@/store/module/DialogStandalone';
 import { ToastPlugin } from '@/store/module/Toast/Toast';
@@ -281,7 +281,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                               startContent={<Icon icon="hugeicons:connect" width="12" height="12" />}
                               onPress={() => {
                                 RootStore.Get(ToastPlugin).promise(
-                                  api.ai.testConnect.mutate({
+                                  runCheckedTestConnect({
                                     providerId: model.providerId,
                                     modelKey: model.modelKey,
                                     capabilities: model.capabilities
@@ -350,7 +350,7 @@ export default observer(function ProviderCard({ provider }: ProviderCardProps) {
                             startContent={<Icon icon="hugeicons:connect" width="12" height="12" />}
                             onPress={() => {
                               RootStore.Get(ToastPlugin).promise(
-                                api.ai.testConnect.mutate({
+                                runCheckedTestConnect({
                                   providerId: model.providerId,
                                   modelKey: model.modelKey,
                                   capabilities: model.capabilities

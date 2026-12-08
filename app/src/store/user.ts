@@ -369,6 +369,8 @@ export class UserStore implements Store {
         pathname !== '/signup' &&
         !pathname.includes('/share') &&
         !pathname.includes('/ai-share') &&
+        !pathname.includes('/bill-share') &&
+        !pathname.includes('/crypto-share') &&
         !pathname.includes('/oauth-callback') &&
         !isInitialLoad) {
         navigate('/signin');
@@ -463,7 +465,7 @@ export class UserStore implements Store {
     useEffect(() => {
       const handleSignout = () => {
         const pathname = location.pathname;
-        if (pathname === '/signup' || pathname.includes('/share') || pathname.includes('/ai-share') || pathname.includes('/oauth-callback')) {
+        if (pathname === '/signup' || pathname.includes('/share') || pathname.includes('/ai-share') || pathname.includes('/bill-share') || pathname.includes('/crypto-share') || pathname.includes('/oauth-callback')) {
           return
         }
         this.clear()

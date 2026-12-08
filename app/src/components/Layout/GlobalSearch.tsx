@@ -20,6 +20,7 @@ import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { downloadFromLink } from '@/lib/tauriHelper';
 import { clearSearchState, getSearchWithClearedFilters } from '@/lib/searchFilters';
+import { WorkbenchToolSearchSection } from '@/workbench/components/ToolSearchSection';
 
 interface GlobalSearchProps {
   isOpen: boolean;
@@ -393,6 +394,11 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                   </Button>
                 </div>
               }
+            />
+
+            <WorkbenchToolSearchSection
+              query={store.searchQuery}
+              onChosen={() => onOpenChange(false)}
             />
 
             {/* Search Results */}

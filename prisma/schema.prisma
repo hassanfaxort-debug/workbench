@@ -36,6 +36,18 @@ model accounts {
   conversations conversation[]
   sharedNotes   noteInternalShare[]
   aiScheduledTasks aiScheduledTask[]
+  workbenchBookmarkGroups workbenchBookmarkGroups[]
+  workbenchBookmarks      workbenchBookmarks[]
+  workbenchRssFeeds       workbenchRssFeeds[]
+  workbenchRssItems       workbenchRssItems[]
+  workbenchTools          workbenchTools[]
+  workbenchVaultConfig    workbenchVaultConfigs?
+  workbenchVaultItems     workbenchVaultItems[]
+  workbenchBillSheets     workbenchBillSheets[]
+  workbenchBillShares     workbenchBillShares[]
+  workbenchCryptoConfig   workbenchCryptoConfigs?
+  workbenchCryptoPlatforms workbenchCryptoPlatforms[]
+  workbenchCryptoShares   workbenchCryptoShares[]
 }
 
 model attachments {
@@ -82,6 +94,9 @@ model notes {
   shareMaxView      Int?            @default(0)
   shareViewCount    Int?            @default(0)
   metadata          Json?           @db.Json
+  dueDate           DateTime?       @db.Timestamptz(6)
+  priority          Int             @default(0)
+  recurrence        String?         @db.VarChar(50)
   accountId         Int?
   sortOrder         Int             @default(0)
   createdAt         DateTime        @default(now()) @db.Timestamptz(6)
@@ -344,4 +359,269 @@ model fonts {
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   @@unique([name])
+}
+
+// ============ WORKBENCH MODULES ============
+
+model workbenchBookmarkGroups {
+  id        Int      @id @default(autoincrement())
+  accountId Int
+  name      String   @db.VarChar(100)
+  icon      String   @default("solar:folder-with-files-linear") @db.VarChar(100)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  account   accounts             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  bookmarks workbenchBookmarks[]
+
+  @@index([accountId, sortOrder])
+}
+
+model workbenchBookmarks {
+  id          Int      @id @default(autoincrement())
+  accountId   Int
+  groupId     Int
+  title       String   @db.VarChar(255)
+  url         String   @db.VarChar(1000)
+  description String   @default("") @db.VarChar(500)
+  icon        String   @default("") @db.VarChar(1000)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts                @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  group   workbenchBookmarkGroups @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, groupId, sortOrder])
+}
+
+model workbenchRssFeeds {
+  id            Int       @id @default(autoincrement())
+  accountId     Int
+  title         String    @db.VarChar(255)
+  feedUrl       String    @db.VarChar(1000)
+  siteUrl       String    @default("") @db.VarChar(1000)
+  icon          String    @default("") @db.VarChar(1000)
+  category      String    @default("默认") @db.VarChar(100)
+  isEnabled     Boolean   @default(true)
+  lastFetchedAt DateTime? @db.Timestamptz(6)
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+
+  account accounts            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  items   workbenchRssItems[]
+
+  @@unique([accountId, feedUrl])
+  @@index([accountId])
+}
+
+model workbenchRssItems {
+  id          Int      @id @default(autoincrement())
+  accountId   Int
+  feedId      Int?
+  guid        String   @db.VarChar(1000)
+  title       String   @db.VarChar(500)
+  link        String   @db.VarChar(1000)
+  author      String   @default("") @db.VarChar(255)
+  summary     String   @default("") @db.Text
+  content     String   @default("") @db.Text
+  publishedAt DateTime @default(now()) @db.Timestamptz(6)
+  isRead      Boolean  @default(false)
+  isStarred   Boolean  @default(false)
+  savedNoteId Int?
+  aiSummary   Json?    @db.Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  account accounts           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  feed    workbenchRssFeeds? @relation(fields: [feedId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, guid])
+  @@index([accountId, isRead, publishedAt])
+  @@index([feedId])
+}
+
+model workbenchTools {
+  id         Int      @id @default(autoincrement())
+  accountId  Int
+  kind       String   @db.VarChar(20) // "builtin" | "web"
+  builtinKey String?  @db.VarChar(50)
+  title      String   @db.VarChar(255)
+  url        String   @default("") @db.VarChar(1000)
+  icon       String   @default("") @db.VarChar(1000)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, sortOrder])
+}
+
+model workbenchVaultConfigs {
+  id                   Int       @id @default(autoincrement())
+  accountId            Int       @unique
+  kdfParams            Json      @db.Json
+  masterSalt           String    @db.VarChar(128)
+  wrappedDekByMaster   String    @db.Text
+  masterVerifierHash   String    @db.VarChar(256)
+  recoverySalt         String    @db.VarChar(128)
+  wrappedDekByRecovery String    @db.Text
+  recoveryVerifierHash String    @db.VarChar(256)
+  autoLockMinutes        Int       @default(5)
+  failedAttempts         Int       @default(0)
+  lockedUntil            DateTime? @db.Timestamptz(6)
+  encryptedGroupsIv      String?   @db.VarChar(64)
+  encryptedGroupsPayload String?   @db.Text
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model workbenchVaultItems {
+  id               Int      @id @default(autoincrement())
+  accountId        Int
+  iv               String   @db.VarChar(64)
+  encryptedPayload String   @db.Text
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, updatedAt])
+}
+
+model workbenchBillSheets {
+  id        Int      @id @default(autoincrement())
+  accountId Int
+  title     String
+  monthKey  String?
+  columns   Json
+  rows      Json
+  viewPrefs Json?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  share   workbenchBillShares?
+
+  @@index([accountId, sortOrder])
+}
+
+model workbenchBillShares {
+  id             Int      @id @default(autoincrement())
+  sheetId        Int      @unique
+  accountId      Int
+  shareToken     String   @unique @db.VarChar(64)
+  isActive       Boolean  @default(true)
+  mode           String   @default("view") @db.VarChar(20)
+  title          String
+  columns        Json
+  rows           Json
+  viewPrefs      Json?
+  currencyCode   String   @default("CNY") @db.VarChar(20)
+  revision       Int      @default(1)
+  ownerSyncedRev Int      @default(1)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  sheet    workbenchBillSheets          @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  account  accounts                     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  requests workbenchBillShareRequests[]
+
+  @@index([accountId])
+}
+
+model workbenchBillShareRequests {
+  id              Int       @id @default(autoincrement())
+  shareId         Int
+  guestName       String    @default("访客") @db.VarChar(60)
+  note            String    @default("") @db.VarChar(200)
+  status          String    @default("pending") @db.VarChar(20)
+  proposedTitle   String
+  proposedColumns Json
+  proposedRows    Json
+  diffSummary     Json
+  reviewNote      String?   @db.VarChar(200)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  reviewedAt      DateTime? @db.Timestamptz(6)
+
+  share workbenchBillShares @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, status, createdAt])
+}
+
+model workbenchCryptoConfigs {
+  id        Int      @id @default(autoincrement())
+  accountId Int      @unique
+  timezone  String   @default("Asia/Shanghai") @db.VarChar(80)
+  assets    Json
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model workbenchCryptoPlatforms {
+  id              Int      @id @default(autoincrement())
+  accountId       Int
+  name            String   @db.VarChar(80)
+  notes           String   @default("") @db.VarChar(300)
+  trackedAssetIds Json
+  addresses       Json     @default("[]")
+  entries         Json
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  account accounts               @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  share   workbenchCryptoShares?
+
+  @@index([accountId, sortOrder])
+}
+
+model workbenchCryptoShares {
+  id              Int      @id @default(autoincrement())
+  platformId      Int      @unique
+  accountId       Int
+  shareToken      String   @unique @db.VarChar(64)
+  isActive        Boolean  @default(true)
+  mode            String   @default("view") @db.VarChar(20)
+  name            String   @db.VarChar(80)
+  trackedAssetIds Json
+  addresses       Json     @default("[]")
+  entries         Json
+  revision        Int      @default(1)
+  ownerSyncedRev  Int      @default(1)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  platform workbenchCryptoPlatforms     @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  account  accounts                     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  requests workbenchCryptoShareRequests[]
+
+  @@index([accountId])
+}
+
+model workbenchCryptoShareRequests {
+  id                      Int       @id @default(autoincrement())
+  shareId                 Int
+  guestName               String    @default("协作访客") @db.VarChar(60)
+  note                    String    @default("") @db.VarChar(200)
+  status                  String    @default("pending") @db.VarChar(20)
+  proposedName            String    @db.VarChar(80)
+  proposedTrackedAssetIds Json
+  proposedAddresses       Json      @default("[]")
+  proposedEntries         Json
+  diffSummary             Json
+  reviewNote              String?   @db.VarChar(200)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+  reviewedAt              DateTime? @db.Timestamptz(6)
+
+  share workbenchCryptoShares @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId, status, createdAt])
 }

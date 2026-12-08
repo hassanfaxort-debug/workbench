@@ -607,12 +607,32 @@ export const aiRouter = router({
       const proxiedFetch = await fetchWithProxy();
       let modelList: any[] = [];
 
+      const normalizeEndpoint = (url: string) => url.trim().replace(/\/+$/, '');
+      const assertUpstreamOk = (response: Response, data: any, label: string) => {
+        if (response.ok && !data?.error) return;
+        const rawMsg =
+          data?.error?.message || data?.message || data?.error || response.statusText || `HTTP ${response.status}`;
+        const lower = String(rawMsg).toLowerCase();
+        if (lower.includes('user location is not supported') || lower.includes('failed_precondition')) {
+          throw new Error(
+            'Google AI 拒绝当前网络地区直连（User location is not supported）。请在「设置 → HTTP代理」开启代理后再获取，或在下方使用内置推荐模型 / 改用 DeepSeek 等国内可直连服务商',
+          );
+        }
+        if (lower.includes('api key not valid') || lower.includes('invalid_api_key') || response.status === 401) {
+          throw new Error(`${label} API Key 无效或未填写（HTTP ${response.status}）`);
+        }
+        throw new Error(`${label} 返回异常（HTTP ${response.status}）：${String(rawMsg).slice(0, 180)}`);
+      };
+
       try {
         switch (provider.provider.toLowerCase()) {
           case 'ollama': {
-            const endpoint = provider.baseURL || 'http://127.0.0.1:11434';
-            const response = await proxiedFetch(`${endpoint}/api/tags`);
-            const data = await response.json() as any;
+            const endpoint = normalizeEndpoint(provider.baseURL || 'http://127.0.0.1:11434');
+            const response = await proxiedFetch(`${endpoint}/api/tags`, {
+              signal: AbortSignal.timeout(15000),
+            });
+            const data = await response.json().catch(() => ({})) as any;
+            assertUpstreamOk(response, data, 'Ollama');
             modelList = data.models?.map((model: any) => ({
               id: model.name,
               name: model.name,
@@ -623,11 +643,13 @@ export const aiRouter = router({
           }
 
           case 'openai': {
-            const endpoint = provider.baseURL || 'https://api.openai.com/v1';
+            const endpoint = normalizeEndpoint(provider.baseURL || 'https://api.openai.com/v1');
             const response = await proxiedFetch(`${endpoint}/models`, {
-              headers: { 'Authorization': `Bearer ${provider.apiKey}` }
+              headers: { 'Authorization': `Bearer ${provider.apiKey}` },
+              signal: AbortSignal.timeout(15000),
             });
-            const data = await response.json() as any;
+            const data = await response.json().catch(() => ({})) as any;
+            assertUpstreamOk(response, data, 'OpenAI');
             modelList = data.data?.map((model: any) => ({
               id: model.id,
               name: model.id,
@@ -640,12 +662,10 @@ export const aiRouter = router({
           case 'anthropic': {
             // Static list - Anthropic doesn't provide a list models API
             modelList = [
+              { id: 'claude-sonnet-4-5-20250929', name: 'claude-sonnet-4-5-20250929', capabilities: inferModelCapabilities('claude-sonnet-4-5-20250929') },
+              { id: 'claude-haiku-4-5-20251001', name: 'claude-haiku-4-5-20251001', capabilities: inferModelCapabilities('claude-haiku-4-5-20251001') },
               { id: 'claude-3-5-sonnet-20241022', name: 'claude-3-5-sonnet-20241022', capabilities: inferModelCapabilities('claude-3-5-sonnet-20241022') },
-              { id: 'claude-3-5-sonnet-20240620', name: 'claude-3-5-sonnet-20240620', capabilities: inferModelCapabilities('claude-3-5-sonnet-20240620') },
               { id: 'claude-3-5-haiku-20241022', name: 'claude-3-5-haiku-20241022', capabilities: inferModelCapabilities('claude-3-5-haiku-20241022') },
-              { id: 'claude-3-opus-20240229', name: 'claude-3-opus-20240229', capabilities: inferModelCapabilities('claude-3-opus-20240229') },
-              { id: 'claude-3-sonnet-20240229', name: 'claude-3-sonnet-20240229', capabilities: inferModelCapabilities('claude-3-sonnet-20240229') },
-              { id: 'claude-3-haiku-20240307', name: 'claude-3-haiku-20240307', capabilities: inferModelCapabilities('claude-3-haiku-20240307') }
             ];
             break;
           }
@@ -666,9 +686,15 @@ export const aiRouter = router({
           }
 
           case 'google': {
-            const endpoint = provider.baseURL || 'https://generativelanguage.googleapis.com/v1beta';
-            const response = await proxiedFetch(`${endpoint}/models?key=${provider.apiKey}`);
-            const data = await response.json() as any;
+            const rawBase = normalizeEndpoint(provider.baseURL || 'https://generativelanguage.googleapis.com/v1beta');
+            const endpoint = rawBase === 'https://generativelanguage.googleapis.com/v1'
+              ? 'https://generativelanguage.googleapis.com/v1beta'
+              : rawBase;
+            const response = await proxiedFetch(`${endpoint}/models?key=${encodeURIComponent(provider.apiKey || '')}`, {
+              signal: AbortSignal.timeout(15000),
+            });
+            const data = await response.json().catch(() => ({})) as any;
+            assertUpstreamOk(response, data, 'Google AI');
             modelList = data.models?.map((model: any) => ({
               id: model.name.replace('models/', ''),
               name: model.displayName || model.name.replace('models/', ''),
@@ -679,11 +705,13 @@ export const aiRouter = router({
           }
 
           case 'azure': {
-            const endpoint = provider.baseURL;
+            const endpoint = normalizeEndpoint(provider.baseURL || '');
             const response = await proxiedFetch(`${endpoint}/openai/models?api-version=2024-02-01`, {
-              headers: { 'api-key': provider.apiKey || '' }
+              headers: { 'api-key': provider.apiKey || '' },
+              signal: AbortSignal.timeout(15000),
             });
-            const data = await response.json() as any;
+            const data = await response.json().catch(() => ({})) as any;
+            assertUpstreamOk(response, data, 'Azure OpenAI');
             modelList = data.data?.map((model: any) => ({
               id: model.id,
               name: model.id,
@@ -704,14 +732,16 @@ export const aiRouter = router({
 
           default: {
             // Default: use OpenAI-compatible API format
-            const endpoint = provider.baseURL;
+            const endpoint = normalizeEndpoint(provider.baseURL || '');
             if (!endpoint) {
               throw new Error('Base URL is required for custom providers');
             }
             const response = await proxiedFetch(`${endpoint}/models`, {
-              headers: { 'Authorization': `Bearer ${provider.apiKey}` }
+              headers: { 'Authorization': `Bearer ${provider.apiKey}` },
+              signal: AbortSignal.timeout(15000),
             });
-            const data = await response.json() as any;
+            const data = await response.json().catch(() => ({})) as any;
+            assertUpstreamOk(response, data, provider.title || provider.provider);
             modelList = data.data?.map((model: any) => ({
               id: model.id,
               name: model.id,

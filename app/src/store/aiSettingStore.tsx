@@ -114,7 +114,7 @@ export class AiSettingStore implements Store {
 
     // Provider model fetching - now calls backend API for Docker network compatibility
     fetchProviderModels = new PromiseState({
-        successMsg: i18n.t('model-list-updated'),
+        autoAlert: false,
         function: async (provider: AiProvider) => {
             try {
                 // Call backend API to fetch models (enables Docker internal network access)
@@ -125,9 +125,16 @@ export class AiSettingStore implements Store {
                 // Reload providers to get updated config
                 await this.aiProviders.call();
 
+                if (Array.isArray(modelList) && modelList.length > 0) {
+                    RootStore.Get(ToastPlugin).success(`${i18n.t('model-list-updated')}（${modelList.length} 个）`);
+                } else {
+                    RootStore.Get(ToastPlugin).error('服务商未返回任何可用模型，请检查接口地址与权限，或从内置推荐列表选择 / 手动输入模型 ID');
+                }
+
                 return modelList;
-            } catch (error) {
+            } catch (error: any) {
                 console.error('Error fetching provider models:', error);
+                RootStore.Get(ToastPlugin).error(error?.message || '获取模型列表失败');
                 throw error;
             }
         },

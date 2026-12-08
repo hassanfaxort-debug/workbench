@@ -97,6 +97,10 @@ router.post('/', async (req, res) => {
     let isUserVoiceRecording = false;
     let audioDuration: string | null = null;
     let audioDurationSeconds: number | null = null;
+    let targetFolder: string | undefined =
+      typeof req.query.folder === 'string' && req.query.folder.trim()
+        ? req.query.folder.trim()
+        : undefined;
 
     bb.on('field', (fieldname, value) => {
       if (fieldname === 'isUserVoiceRecording' && value === 'true') {
@@ -105,6 +109,8 @@ router.post('/', async (req, res) => {
         audioDuration = value;
       } else if (fieldname === 'audioDurationSeconds') {
         audioDurationSeconds = parseInt(value, 10);
+      } else if (fieldname === 'folder' && typeof value === 'string' && value.trim()) {
+        targetFolder = value.trim();
       }
     });
 
@@ -169,7 +175,8 @@ router.post('/', async (req, res) => {
           fileSize: fileInfo.size,
           type: fileInfo.mimeType,
           accountId: Number(token.id),
-          metadata: Object.keys(metadata).length > 0 ? metadata : undefined
+          metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
+          folder: targetFolder,
         });
         
         res.set({
@@ -186,7 +193,10 @@ router.post('/', async (req, res) => {
           type: fileInfo.mimeType,
           size: fileInfo.size
         });
-      } catch (error) {
+      } catch (error: any) {
+        if (error?.message?.includes('Invalid folder path')) {
+          return res.status(400).json({ error: error.message });
+        }
         console.error('Upload error:', error);
         res.status(500).json({ error: "Upload failed" });
       }
