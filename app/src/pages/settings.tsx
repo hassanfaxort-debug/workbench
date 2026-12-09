@@ -15,6 +15,7 @@ import { MusicSetting } from '@/components/BlinkoSettings/MusicSetting';
 import { SSOSetting } from '@/components/BlinkoSettings/SSOSetting';
 import { HttpProxySetting } from '@/components/BlinkoSettings/HttpProxySetting';
 import { ObsidianSetting } from '@/workbench/components/ObsidianSetting';
+import { DesktopBrandingSetting } from '@/workbench/components/DesktopBrandingSetting';
 import { useTranslation } from 'react-i18next';
 import { JSX } from 'react';
 import { ScrollableTabs, TabItem } from '@/components/Common/ScrollableTabs';
@@ -52,6 +53,14 @@ export const allSettings: SettingItem[] = [
     component: <PerferSetting />,
     requireAdmin: false,
     keywords: ['preference', 'theme', 'language', '偏好设置', '主题', '语言'],
+  },
+  {
+    key: 'branding',
+    title: ('desktop-branding'),
+    icon: 'solar:pallete-2-linear',
+    component: <DesktopBrandingSetting />,
+    requireAdmin: true,
+    keywords: ['logo', 'icon', 'brand', 'desktop', 'name', '图标', '桌面', '名称', '品牌'],
   },
   {
     key: 'hotkey',

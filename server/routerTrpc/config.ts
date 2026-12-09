@@ -28,6 +28,7 @@ export const getGlobalConfig = async ({ ctx, useAdmin = false }: { ctx?: Context
       || item.key == 'signinFooterEnabled'
       || item.key == 'signinFooterText'
       || item.key == 'customTitle'
+      || item.key == 'desktopBrandLogo'
     ) {
       //if user not login, then use frist find config
       if (!userId) {

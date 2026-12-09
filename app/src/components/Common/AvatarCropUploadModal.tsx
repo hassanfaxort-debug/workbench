@@ -36,6 +36,12 @@ export interface AvatarCropUploadModalProps {
   initialFile?: File | null;
   onOpenChange: (open: boolean) => void;
   onUploaded: (result: { filePath: string; fileName?: string }) => Promise<void> | void;
+  modalTitle?: string;
+  emptyPickerTitle?: string;
+  previewTitle?: string;
+  previewShape?: 'circle' | 'rounded-square';
+  filePrefix?: string;
+  maxOutputSize?: number;
 }
 
 type SourceKind = 'file' | 'screenshot' | 'clipboard';
@@ -118,6 +124,12 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
   initialFile,
   onOpenChange,
   onUploaded,
+  modalTitle = '上传 / 截图设置头像',
+  emptyPickerTitle = '选择图片或直接截图，并在画布中裁剪为头像',
+  previewTitle = '头像预览',
+  previewShape = 'circle',
+  filePrefix = 'avatar',
+  maxOutputSize = 512,
 }) => {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourceKind, setSourceKind] = useState<SourceKind>('file');
@@ -642,12 +654,12 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
     setIsUploading(true);
     setErrorMsg(null);
     try {
-      const outSize = Math.min(512, Math.max(128, Math.round(cropRect.size)));
+      const outSize = Math.min(maxOutputSize, Math.max(128, Math.round(cropRect.size)));
       const outCanvas = document.createElement('canvas');
       outCanvas.width = outSize;
       outCanvas.height = outSize;
       const ctx = outCanvas.getContext('2d');
-      if (!ctx) throw new Error('无法生成头像画布');
+      if (!ctx) throw new Error('无法生成裁剪画布');
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(
@@ -664,7 +676,7 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
 
       const croppedFile = await canvasToFile(
         outCanvas,
-        `avatar-${Date.now()}.png`,
+        `${filePrefix}-${Date.now()}.png`,
         'image/png',
       );
       await uploadFileToServer(croppedFile);
@@ -708,7 +720,7 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
                   height="18"
                   className="text-primary"
                 />
-                <span>上传 / 截图设置头像</span>
+                <span>{modalTitle}</span>
               </div>
               <span className="text-[11px] font-normal text-desc hidden sm:inline">
                 支持本地选图裁剪、一键屏幕截图与 ⌘/Ctrl+V 粘贴截图
@@ -747,7 +759,7 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
 
                     <div className="flex flex-col gap-1">
                       <p className="text-sm font-semibold text-foreground">
-                        选择图片或直接截图，并在画布中裁剪为头像
+                        {emptyPickerTitle}
                       </p>
                       <p className="text-xs text-desc">
                         可将图片拖入此处，或直接按下{' '}
@@ -960,18 +972,18 @@ export const AvatarCropUploadModal: React.FC<AvatarCropUploadModalProps> = ({
                       {/* Live Circular Avatar Preview Column */}
                       <div className="w-full md:w-44 shrink-0 rounded-xl border border-default-200/80 bg-default-50/70 p-3 flex md:flex-col items-center justify-between md:justify-start gap-3">
                         <div className="text-xs font-semibold text-foreground">
-                          头像预览
+                          {previewTitle}
                         </div>
 
                         <div className="flex items-center gap-3 md:flex-col">
                           <canvas
                             ref={previewCanvasRef}
                             data-avatar-preview-canvas="true"
-                            className="w-20 h-20 rounded-full border-2 border-primary/40 shadow-sm object-cover bg-default-100"
+                            className={`w-20 h-20 ${previewShape === 'rounded-square' ? 'rounded-2xl' : 'rounded-full'} border-2 border-primary/40 shadow-sm object-cover bg-default-100`}
                           />
                           <canvas
                             ref={previewSmallCanvasRef}
-                            className="w-9 h-9 rounded-full border border-default-300 shadow-xs object-cover bg-default-100"
+                            className={`w-9 h-9 ${previewShape === 'rounded-square' ? 'rounded-lg' : 'rounded-full'} border border-default-300 shadow-xs object-cover bg-default-100`}
                           />
                         </div>
 

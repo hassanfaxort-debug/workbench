@@ -1,12 +1,18 @@
 import Cocoa
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var splashView: NSView!
+    private var splashIconView: NSImageView?
+    private var splashTitleLabel: NSTextField!
     private var statusLabel: NSTextField!
     private var spinner: NSProgressIndicator!
+    private var aboutMenuItem: NSMenuItem?
+    private var hideMenuItem: NSMenuItem?
+    private var quitMenuItem: NSMenuItem?
+    private var currentAppName = "Blinko Workbench"
 
     private var backendProcess: Process?
     private var stdoutPipe: Pipe?
@@ -41,10 +47,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         }
 
         setupSignalHandlers()
+        loadInitialBranding()
         setupMainMenu()
         setupWindow()
         startEmbeddedRuntime()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func loadInitialBranding() {
+        if let bundleName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+           !bundleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            currentAppName = bundleName
+        }
+
+        let brandingDir = dataRootURL.appendingPathComponent("branding", isDirectory: true)
+        let brandingJson = brandingDir.appendingPathComponent("branding.json")
+        if let data = try? Data(contentsOf: brandingJson),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let savedName = json["appName"] as? String,
+               !savedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                currentAppName = savedName
+            }
+            if let logoPath = json["logoFilePath"] as? String,
+               !logoPath.isEmpty,
+               let img = NSImage(contentsOfFile: logoPath) {
+                NSApp.applicationIconImage = img
+            }
+        } else {
+            let fallbackPng = brandingDir.appendingPathComponent("logo.png")
+            if let img = NSImage(contentsOfFile: fallbackPng.path) {
+                NSApp.applicationIconImage = img
+            }
+        }
+    }
+
+    private func updateMenuBarBranding(_ appName: String) {
+        aboutMenuItem?.title = "关于 \(appName)"
+        hideMenuItem?.title = "隐藏 \(appName)"
+        quitMenuItem?.title = "退出 \(appName)"
     }
 
     private func setupSignalHandlers() {
@@ -76,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "blinkoBranding")
         stopEmbeddedRuntimeSynchronously()
     }
 
@@ -86,17 +127,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于 Blinko Workbench", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        aboutMenuItem = appMenu.addItem(withTitle: "关于 \(currentAppName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "打开数据目录", action: #selector(openDataFolder), keyEquivalent: "")
         appMenu.addItem(withTitle: "查看运行日志", action: #selector(openLogsFolder), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "隐藏 Blinko Workbench", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hideMenuItem = appMenu.addItem(withTitle: "隐藏 \(currentAppName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "隐藏其他应用", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "显示全部", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "退出 Blinko Workbench", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitMenuItem = appMenu.addItem(withTitle: "退出 \(currentAppName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
 
         // Edit Menu (ensures Copy/Paste/Cut/Undo/SelectAll work inside WKWebView)
@@ -147,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             backing: .buffered,
             defer: false
         )
-        window.title = "Blinko Workbench"
+        window.title = currentAppName
         window.minSize = NSSize(width: 800, height: 540)
         window.center()
         window.setFrameAutosaveName("BlinkoWorkbenchMainWindow")
@@ -161,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.websiteDataStore = .default()
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.userContentController.add(self, name: "blinkoBranding")
 
         webView = WKWebView(frame: container.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
@@ -186,11 +228,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             iconView.widthAnchor.constraint(equalToConstant: 84).isActive = true
             iconView.heightAnchor.constraint(equalToConstant: 84).isActive = true
             stack.addArrangedSubview(iconView)
+            splashIconView = iconView
         }
 
-        let titleLbl = NSTextField(labelWithString: "Blinko Workbench")
+        let titleLbl = NSTextField(labelWithString: currentAppName)
         titleLbl.font = NSFont.systemFont(ofSize: 22, weight: .bold)
         stack.addArrangedSubview(titleLbl)
+        splashTitleLabel = titleLbl
 
         spinner = NSProgressIndicator()
         spinner.style = .spinning
@@ -237,6 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         var env = ProcessInfo.processInfo.environment
         env["BLINKO_RUNTIME_DIR"] = runtimeDir.path
         env["BLINKO_DATA_DIR"] = dataRootURL.path
+        env["BLINKO_APP_BUNDLE_PATH"] = Bundle.main.bundlePath
         env["BLINKO_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
         env["BLINKO_WATCH_STDIN"] = "1"
         proc.environment = env
@@ -522,6 +567,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             } else {
                 completionHandler(nil)
             }
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "blinkoBranding",
+              let body = message.body as? [String: Any] else { return }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let nextName = (body["appName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !nextName.isEmpty {
+                self.currentAppName = nextName
+                self.window.title = nextName
+                self.splashTitleLabel?.stringValue = nextName
+                self.updateMenuBarBranding(nextName)
+            }
+
+            let isDefault = (body["isDefaultLogo"] as? Bool) ?? false
+            if isDefault {
+                if let url = Bundle.main.url(forResource: "default-icon", withExtension: "icns")
+                    ?? Bundle.main.url(forResource: "icon", withExtension: "icns"),
+                   let orig = NSImage(contentsOf: url) {
+                    NSApp.applicationIconImage = orig
+                    self.splashIconView?.image = orig
+                }
+            } else if let b64 = body["logoBase64"] as? String,
+                      !b64.isEmpty,
+                      let imgData = Data(base64Encoded: b64),
+                      let img = NSImage(data: imgData) {
+                NSApp.applicationIconImage = img
+                self.splashIconView?.image = img
+            }
+
+            NSWorkspace.shared.noteFileSystemChanged(Bundle.main.bundlePath)
         }
     }
 

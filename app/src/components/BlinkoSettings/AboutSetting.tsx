@@ -14,10 +14,13 @@ import packageJson from '../../../src-tauri/tauri.conf.json';
 import { isDesktop, isInTauri } from "@/lib/tauriHelper";
 import { ToastPlugin } from "@/store/module/Toast/Toast";
 import { UpdateProgressDialog } from "@/components/Common/UpdateProgressDialog";
+import { BlinkoStore } from "@/store/blinkoStore";
+import { getBlinkoEndpoint } from "@/lib/blinkoEndpoint";
 
 
 export const AboutSetting = observer(() => {
   const { t } = useTranslation();
+  const blinko = RootStore.Get(BlinkoStore);
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
   const store = RootStore.Local(() => ({
     serverVersion: new PromiseState({
@@ -89,9 +92,19 @@ export const AboutSetting = observer(() => {
       title={t('about')}
     >
       <div className="flex items-start space-x-4 mb-6">
-        <Image src="/logo.png" alt="Blinko" className="w-16 h-16 rounded-xl" />
+        <Image
+          src={
+            blinko.config.value?.desktopBrandLogo
+              ? getBlinkoEndpoint(blinko.config.value.desktopBrandLogo)
+              : "/logo.png"
+          }
+          alt={blinko.config.value?.customTitle || "Blinko"}
+          className="w-16 h-16 rounded-xl object-cover"
+        />
         <div>
-          <h2 className="text-xl font-semibold">Blinko</h2>
+          <h2 className="text-xl font-semibold">
+            {blinko.config.value?.customTitle?.trim() || "Blinko"}
+          </h2>
           <div className="flex flex-col gap-2 mt-1">
             <div className="flex items-center gap-2">
               <Chip

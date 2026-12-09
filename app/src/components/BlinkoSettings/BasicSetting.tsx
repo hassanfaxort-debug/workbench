@@ -125,7 +125,15 @@ export const BasicSetting = observer(() => {
                       className="w-10 h-10 rounded-full object-cover group-hover:opacity-80 transition-opacity"
                     />
                   ) : (
-                    <Image src="/logo.png" width={30} />
+                    <Image
+                      src={
+                        blinko.config.value?.desktopBrandLogo
+                          ? getBlinkoEndpoint(blinko.config.value.desktopBrandLogo)
+                          : "/logo.png"
+                      }
+                      width={30}
+                      className="rounded-full object-cover"
+                    />
                   )}
                   <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow text-[10px]">
                     <Icon icon="solar:scissors-linear" width="10" height="10" />

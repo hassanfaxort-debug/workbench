@@ -49,6 +49,7 @@ mkdir -p "$RELEASE_DIR" "$DMG_STAGE"
 
 cp "$SCRIPT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$REPO_ROOT/app/src-tauri/icons/icon.icns" "$APP_BUNDLE/Contents/Resources/icon.icns"
+cp "$REPO_ROOT/app/src-tauri/icons/icon.icns" "$APP_BUNDLE/Contents/Resources/default-icon.icns"
 
 echo "==> 2. Compiling native Swift shell (arm64)..."
 swiftc -O -target arm64-apple-macosx13.0 \

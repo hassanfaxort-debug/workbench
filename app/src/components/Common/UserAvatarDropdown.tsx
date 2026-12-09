@@ -7,7 +7,8 @@ import { UserStore } from '@/store/user';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { signOut, navigate } from '../Auth/auth-client';
-import { getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
+import { getBlinkoEndpoint, getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
+import { BlinkoStore } from '@/store/blinkoStore';
 
 interface UserAvatarDropdownProps {
   onItemClick?: () => void;
@@ -17,6 +18,7 @@ interface UserAvatarDropdownProps {
 
 export const UserAvatarDropdown = observer(({ onItemClick, collapsed = false, showOverlay = false }: UserAvatarDropdownProps) => {
   const base = RootStore.Get(BaseStore);
+  const blinko = RootStore.Get(BlinkoStore);
   const user = RootStore.Get(UserStore);
   const { t } = useTranslation();
   const navigate = useNavigate()
@@ -32,7 +34,15 @@ export const UserAvatarDropdown = observer(({ onItemClick, collapsed = false, sh
             {user.image ? (
               <img src={getBlinkoFileUrl(user.image, { token: user.tokenData.value?.token })} alt="avatar" className={`${collapsed ? 'w-10 h-10' : 'w-8 h-8'} rounded-full object-cover transition-all`} />
             ) : (
-              <Image src="/logo.png" width={30} />
+              <Image
+                src={
+                  blinko.config.value?.desktopBrandLogo
+                    ? getBlinkoEndpoint(blinko.config.value.desktopBrandLogo)
+                    : '/logo.png'
+                }
+                width={30}
+                className="rounded-full object-cover"
+              />
             )}
             <div className={`absolute inset-0 bg-black/30 rounded-full flex items-center justify-center transition-opacity ${showOverlay ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
               <Icon icon="mdi:cog" width="16" height="16" className="text-white" />

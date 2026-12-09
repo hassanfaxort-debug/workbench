@@ -17,7 +17,7 @@ import { DialogStore } from './module/Dialog';
 import { ShowTwoFactorModal } from '@/components/Common/TwoFactorModal';
 import { ToastPlugin } from './module/Toast/Toast';
 import { StorageState } from './standard/StorageState';
-import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
+import { getBlinkoEndpoint, getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
 import { isInTauri, setTauriTheme } from '@/lib/tauriHelper';
 import { FontManager } from '@/lib/fontManager';
 
@@ -194,17 +194,32 @@ export class UserStore implements Store {
     document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', themeColor);
   }
 
-  updateAppTitle(customTitle?: string) {
+  updateAppBranding(customTitle?: string, brandLogoUrl?: string) {
     const appTitle = customTitle?.trim() || 'Blinko';
     document.title = appTitle;
     document.querySelector('meta[name="application-name"]')?.setAttribute('content', appTitle);
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appTitle);
+
+    const resolvedIconHref =
+      brandLogoUrl && brandLogoUrl.trim() && brandLogoUrl.trim() !== '/logo.png'
+        ? getBlinkoFileUrl(brandLogoUrl.trim())
+        : '/favicon.ico';
+    for (const selector of ['link[rel="icon"]', 'link[rel="shortcut icon"]']) {
+      const linkEl = document.querySelector(selector);
+      if (linkEl) {
+        linkEl.setAttribute('href', resolvedIconHref);
+      }
+    }
+  }
+
+  updateAppTitle(customTitle?: string) {
+    this.updateAppBranding(customTitle, this.blinko.config.value?.desktopBrandLogo);
   }
 
   async initializeSettings(setTheme: (theme: string) => void, i18n: any) {
     const base = RootStore.Get(BaseStore);
     const config = await this.blinko.config.call()
-    this.updateAppTitle(config?.customTitle);
+    this.updateAppBranding(config?.customTitle, config?.desktopBrandLogo);
     const handleFeatureRoute = (
       featureKey: 'hub' | 'ai',
       storageKey: string,
@@ -403,8 +418,11 @@ export class UserStore implements Store {
     }, []);
 
     useEffect(() => {
-      this.updateAppTitle(this.blinko.config.value?.customTitle);
-    }, [this.blinko.config.value?.customTitle]);
+      this.updateAppBranding(
+        this.blinko.config.value?.customTitle,
+        this.blinko.config.value?.desktopBrandLogo,
+      );
+    }, [this.blinko.config.value?.customTitle, this.blinko.config.value?.desktopBrandLogo]);
 
     useEffect(() => {
       setTauriTheme(theme).catch(console.error);

@@ -14,6 +14,7 @@ import { RebuildEmbeddingJob } from './jobs/rebuildEmbeddingJob';
 import { RecommandJob } from './jobs/recommandJob';
 import { AIScheduledTaskJob } from './jobs/aiScheduledTaskJob';
 import { WorkbenchRssJob } from './workbench/rssJob';
+import { ROOT_PATH } from '../shared/lib/pathConstant';
 
 // tRPC related imports
 import { createContext } from './context';
@@ -159,6 +160,16 @@ async function setupApiRoutes(app: express.Application) {
   app.use('/api/file/upload', uploadRouter);
   app.use('/api/file/delete', deleteRouter);
   app.use('/api/s3file', s3fileRouter);
+  app.get('/api/workbench/brand-logo', (_req, res) => {
+    const customLogoPath = path.resolve(ROOT_PATH, 'branding', 'logo.png');
+    if (fs.existsSync(customLogoPath)) {
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      fs.createReadStream(customLogoPath).pipe(res);
+      return;
+    }
+    res.redirect('/logo.png');
+  });
   
   // Helper function to serve vditor dependencies with gzip compression
   const serveVditorFile = (routePath: string, filePath: string) => {

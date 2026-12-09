@@ -133,9 +133,26 @@ export default function Component() {
     <GradientBackground>
       <div className="flex h-full w-screen items-center justify-center p-2 sm:p-4 lg:p-8">
         <div className="flex w-full max-w-sm flex-col gap-4 rounded-large glass-effect px-8 pb-10 pt-6 shadow-large">
-          <p className="pb-2 text-xl font-medium flex gap-2 items-center justiy-center">
-            Login With <Image src={theme === 'light' ? '/logo-light-title.png' : '/logo-dark-title.png'} width={100} radius="none"></Image>
-          </p>
+          <div className="pb-2 text-xl font-medium flex gap-2.5 items-center justify-center">
+            {blinko.config.value?.desktopBrandLogo ? (
+              <>
+                <Image
+                  src={getBlinkoEndpoint(blinko.config.value.desktopBrandLogo)}
+                  width={36}
+                  height={36}
+                  radius="md"
+                  className="object-cover"
+                />
+                <span className="font-bold tracking-tight">
+                  {blinko.config.value?.customTitle?.trim() || 'Blinko Workbench'}
+                </span>
+              </>
+            ) : (
+              <>
+                Login With <Image src={theme === 'light' ? '/logo-light-title.png' : '/logo-dark-title.png'} width={100} radius="none" />
+              </>
+            )}
+          </div>
 
           {providers.length > 0 && (
             <>
